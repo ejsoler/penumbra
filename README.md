@@ -74,7 +74,8 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 - Give each agent an avatar (an image or an emoji). The Agents tab shows them as trading cards; drag and zoom a picture to choose what shows on the card
 - Each agent has its own model, skills, and tools, and can be picked in any chat
 - Skills use Claude's `SKILL.md` format: create them in the app or import folders and `.zip` files. The model loads a skill only when a task needs it
-- Tools: web search and pages, read and write files in a folder you choose, and terminal commands (each one asks you first). Every reply shows the tools it used
+- **Code**: a coding agent for a project folder, with your local model. It reads and searches the code, edits files by exact replacement, runs tests and commands, keeps a to-do list, and can hand broad searches to a read-only helper. Every change is a diff in the Changes panel and can be undone per turn or for the whole session. Choose how much asks first (every edit and command, only risky ones, or full access with a warning), or turn on **Plan first** to approve a plan before anything changes. `PENUMBRA.md`, `AGENTS.md`, or `CLAUDE.md` in the folder are read as project rules
+- Tools: web search and pages, read and write files in a folder you choose, and terminal commands (each one asks you first, or only the risky ones, or never with full access, if you choose). Every reply shows the tools it used
 - Attach text files to a message
 - The **Orchestrator** plans a goal into tasks, creates the agents it needs, lets you review and edit the plan, then runs each task on its agent and writes the final answer. Follow runs on a board with one column per agent. **Edit plan** on a finished run changes its goal, tasks, or agents (or adds new ones) and runs it again, keeping the results of tasks you didn't touch, and the earlier results and answers of the ones that run again
 - The **Scheduler** runs prompts, agents, orchestrator goals, or terminal commands at set times or on repeat, with a chat per task for the results. While tasks are on, Penumbra keeps running in the menu bar when you close the window
@@ -110,6 +111,8 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 | The Home dashboard | The tab bar, expanded to show names |
 | ![A project: its chats, instructions, folder, and sources](docs/screenshots/projects.webp) | ![Memory notes, updated by the model every few messages](docs/screenshots/memory.webp) |
 | A project: its chats, instructions, folder, and sources | Memory notes, updated by the model every few messages |
+| ![Code: the agent fixed a bug and the Changes panel shows the diff](docs/screenshots/code.webp) | ![Code: a plan you approve, then a to-do list the agent ticks off](docs/screenshots/code-plan.webp) |
+| Code: the agent fixed a bug, with the change as a diff you can undo | Code: a plan you approve first, then a to-do list |
 | ![An app Penumbra uses through MCP](docs/screenshots/connections.webp) | ![Penumbra as a server, with Claude Code connected](docs/screenshots/mcp-server.webp) |
 | An app Penumbra uses through MCP | Penumbra as a server, with Claude Code connected |
 | ![The chat Claude Code made when it delegated a job to Penumbra](docs/screenshots/claude-code-chat.webp) | ![An interactive answer](docs/screenshots/chat-widget.webp) |
@@ -229,7 +232,7 @@ Profiles keep their data apart, and a profile's password is an app lock: Penumbr
 
 Backups are plain `.zip` files and aren't encrypted, so keep them somewhere safe. They don't include models or profile passwords.
 
-Agents follow the same internet rules. Their file tools only work inside the folder you choose for a chat, replaced files go to the Trash, and every terminal command waits for your approval. Approved commands run with your user account's permissions, so read them before you allow them. Skills are stored in Penumbra's data folder (open it from the Skills tab).
+Agents follow the same internet rules. Their file tools only work inside the folder you choose for a chat, replaced files go to the Trash, and every terminal command waits for your approval, unless you choose to be asked only about risky ones. Approved commands run with your user account's permissions, so read them before you allow them. Skills are stored in Penumbra's data folder (open it from the Skills tab).
 
 ## Support
 

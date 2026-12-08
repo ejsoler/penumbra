@@ -4,6 +4,7 @@ const net = require('net');
 const path = require('path');
 const { registerSkills } = require('./skills.cjs');
 const { registerTools } = require('./tools.cjs');
+const { registerCode } = require('./code.cjs');
 const { registerUpdates } = require('./updates.cjs');
 const { registerTray, attachWindow, showWindow, mainWindow } = require('./tray.cjs');
 const { registerDemo } = require('./demo.cjs');
@@ -206,6 +207,7 @@ function protectSession(ses) {
 app.whenReady().then(() => {
   registerSkills();
   registerTools();
+  registerCode();
   registerUpdates();
   registerTray();
   registerImages();

@@ -1,6 +1,6 @@
 {
   "name": "penumbra",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A desktop app for Ollama, inspired by LM Studio",
   "author": {
     "name": "Emmanuel J. Soler Mendez",
@@ -76,6 +76,7 @@
       "electron/preload.cjs",
       "electron/skills.cjs",
       "electron/tools.cjs",
+      "electron/code.cjs",
       "electron/netsafe.cjs",
       "electron/updates.cjs",
       "electron/tray.cjs",

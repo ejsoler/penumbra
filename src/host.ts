@@ -215,6 +215,23 @@ export interface PenumbraHost {
     search: (query: string) => Promise<{ title: string; url: string; snippet: string }[]>;
     reveal: (root: string) => Promise<string>;
   };
+  code: {
+    /** A file's lines with numbers, from line `offset` (1-based), up to `limit` lines. */
+    read: (root: string, rel: string, offset?: number, limit?: number) => Promise<string>;
+    grep: (root: string, pattern: string, opts?: { glob?: string; path?: string; ignoreCase?: boolean; context?: number }) => Promise<string>;
+    glob: (root: string, pattern: string, rel?: string) => Promise<string[]>;
+    /** Replaces exact text in a file. The previous content is saved under the session and turn first. */
+    edit: (root: string, rel: string, oldText: string, newText: string, all: boolean, session: string, turn: number) => Promise<{ path: string; replacements: number; line: number }>;
+    write: (root: string, rel: string, content: string, session: string, turn: number) => Promise<{ path: string; created: boolean; bytes: number }>;
+    changes: (session: string) => Promise<{ path: string; created: boolean; turn: number }[]>;
+    /** The file before the session changed it: null if the session made it, undefined if it didn't touch it. */
+    original: (session: string, rel: string) => Promise<string | null | undefined>;
+    /** Restores every file changed from this turn on; returns their paths. */
+    revert: (root: string, session: string, from: number) => Promise<string[]>;
+    tree: (root: string) => Promise<{ entries: { path: string; dir: boolean }[]; cut: boolean }>;
+    file: (root: string, rel: string) => Promise<{ binary: boolean; text: string } | null>;
+    forget: (session: string) => Promise<void>;
+  };
   updates: {
     check: () => Promise<UpdateInfo>;
     /** Downloads the installer for this computer to Downloads; resolves to its path. */

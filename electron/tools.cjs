@@ -273,4 +273,4 @@ function registerTools() {
   handle('tools:reveal', (_e, root) => shell.openPath(checkRoot(root)));
 }
 
-module.exports = { registerTools, htmlToText, checkRoot };
+module.exports = { registerTools, htmlToText, checkRoot, inside, relTo, runCommand, handle, SKIP_DIRS };

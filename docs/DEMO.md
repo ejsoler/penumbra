@@ -100,7 +100,7 @@ Do this 10 minutes before you start.
 
 ## 5. Tools: files, terminal, web, attachments (5 min)
 
-*"Agents can also work with files, the terminal, and the web, and they ask before anything risky."*
+*"Agents can also work with files, the terminal, and the web, and they ask before anything risky. In the chat settings you can let the terminal run harmless commands by itself and ask only about risky ones, or give it full access (with a warning)."*
 
 1. Agents & Skills → template **Coder** → model `qwen3.8:27b-mlx` → **Chat with agent**.
 2. In the settings panel, under **Tools** → **Folder**, choose `~/Desktop/penumbra-demo`.
@@ -124,6 +124,16 @@ Do this 10 minutes before you start.
    What was the approved budget and the new launch date?
    ```
    Answer: $12,400 and March 3.
+
+## 5b. Code (4 min)
+
+*"Penumbra also has a coding agent for a project folder."*
+
+1. Open **Code** and choose a small folder with a bug (the demo's `calc.js` and `test.js` work: `add` returns `a - b`). The folder's `AGENTS.md` is picked up and named under the title.
+2. Pick a model with the tools badge. Set the approval to **Ask for every edit and command**. Say *"Run the tests (node test.js) and fix whatever fails."* Allow the command, then show the edit's diff in the approval before allowing it. The **Changes** panel shows the diff.
+3. Click **Undo changes from here**: the file goes back. Mention that it works for a whole session (**Undo all**) too.
+4. Switch to **Edit freely, ask for risky commands**, turn on **Plan first**, and ask for a change with several steps. The agent only reads, then shows a plan to approve. After approving it edits on its own and the **To-do** tab ticks off the steps.
+5. Ask it to change `.env`: even here, secret files ask first. Decline.
 
 ## 6. Projects and connections (6 min)
 

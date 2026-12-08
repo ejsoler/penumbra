@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-08)
+
+### Added
+- **Code tab.** A coding agent for a project folder, with your local model (a model with the tools badge works best). Each session has a folder, a model, a context length, and its own history; a reply keeps going if you switch tabs. The agent reads files with line numbers, searches with `grep` and `glob`, edits with exact replacements (`edit_file`), writes new files, runs commands, keeps a to-do list (shown in a To-do tab), and can hand a broad search to a read-only sub-agent so long results stay out of the conversation. `PENUMBRA.md`, `AGENTS.md`, and `CLAUDE.md` in the folder are read as project rules. Three approval modes: ask for every edit and command; edit freely and ask only for risky commands (files that hold secrets, like `.env`, still ask); or full access with a warning. **Plan first** limits the agent to reading until you approve its plan. Before each change the file is saved, so the **Changes** panel can show every changed file as a diff, and **Undo changes from here** or **Undo all** puts the files back (commands that ran can't be undone). Cloud models are never picked by default.
+- **Terminal: only ask for risky commands.** In a chat's settings, under Tools, a new option for the Terminal lets commands that look harmless (listing, reading, searching, building, testing inside the chat's folder) run without asking. Anything that deletes or overwrites, installs, publishes, changes permissions, uses the network, runs code given inline, or reaches outside the folder (absolute paths, `..`, `~`, redirects) still asks, and the window says it looks risky. It is a convenience check, not a sandbox, and a script you or the model wrote still runs with your account's permissions. Off by default. A third choice, **Full access (never ask)**, runs every command without asking; it shows a warning when you pick it and stays visible in the settings.
+
 ## 0.8.0 (2026-11-24)
 
 ### Added

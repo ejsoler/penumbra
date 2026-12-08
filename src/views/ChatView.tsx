@@ -22,6 +22,7 @@ import { host, type ProfileInfo } from '../host';
 import { approval as approvalStore, chatController, getConversations, streaming, useConversations, type RunOptions } from '../session';
 import { newChatNet, setOpenChatNet } from '../widgets/network';
 import { ChatInternet } from '../components/InternetSettings';
+import { setTerminalApproval, useTerminalApproval, type TerminalApproval } from '../terminalSafety';
 import { ModelPicker } from '../components/ModelPicker';
 import { Logo } from '../components/Logo';
 import { shortcut } from '../platform';
@@ -981,6 +982,7 @@ function ChatTools({ agent, tools, setTools, folder, inheritedFolder, setFolder,
   toolsSupported: boolean;
 }) {
   const active = agent ? agent.tools : tools;
+  const terminalApproval = useTerminalApproval();
   const needsFolder = active.some((t) => TOOL_GROUPS.find((g) => g.id === t)?.needsFolder);
   const pick = async () => {
     const f = await host()?.tools.pickFolder();
@@ -1001,9 +1003,30 @@ function ChatTools({ agent, tools, setTools, folder, inheritedFolder, setFolder,
               disabled={!toolsSupported || !host()}
               onChange={(e) => setTools(e.target.checked ? [...tools, g.id] : tools.filter((t) => t !== g.id))}
             />
-            <span>{g.label}{g.risky && <span className="muted small"> · asks first</span>}</span>
+            <span>{g.label}{g.risky && <span className="muted small"> · {g.id === 'terminal' && terminalApproval !== 'ask' ? (terminalApproval === 'safe' ? 'asks for risky ones' : 'full access') : 'asks first'}</span>}</span>
           </label>
         ))
+      )}
+      {active.includes('terminal') && (
+        <div className="terminal-approval">
+          <label className="muted small" htmlFor="terminal-approval">Terminal approval</label>
+          <select
+            id="terminal-approval"
+            className="wide-select"
+            value={terminalApproval}
+            onChange={(e) => {
+              const v = e.target.value as TerminalApproval;
+              if (v === 'full' && !window.confirm('Full access: the model will run every terminal command without asking you.\n\nCommands run with your user account’s permissions and can delete or change files, install software, and use the network, inside or outside the chat’s folder. A wrong or manipulated command can cause damage you can’t undo.\n\nOnly use this in a folder and a chat you trust. Turn on full access?')) return;
+              setTerminalApproval(v);
+            }}
+          >
+            <option value="ask">Ask for every command</option>
+            <option value="safe">Only ask for risky commands</option>
+            <option value="full">Full access (never ask)</option>
+          </select>
+          {terminalApproval === 'full' && <p className="net-note warn">Full access: every command runs without asking, with your account’s permissions. Stop a reply to stop its command.</p>}
+          {terminalApproval === 'safe' && <p className="net-note muted">Reading, listing, building, and testing inside the folder run on their own. Deleting, installing, publishing, and anything outside the folder still ask.</p>}
+        </div>
       )}
       <div className="folder-row">
         <span className="muted small">Folder</span>

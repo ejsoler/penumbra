@@ -34,7 +34,11 @@ function prepareFiles() {
   const images = path.join(base, 'images');
   fs.mkdirSync(images, { recursive: true });
   fs.writeFileSync(path.join(images, 'history.json'), '[]');
-  return { skills, images, folder, notes: fs.readFileSync(path.join(DEMO_FILES, 'notes.txt'), 'utf8') };
+  const codeFolder = path.join(base, 'penumbra-code');
+  copyDir(path.join(DEMO_FILES, 'code-project'), codeFolder);
+  // Stored without the leading dot so packaging can't skip it.
+  fs.renameSync(path.join(codeFolder, 'dot-env'), path.join(codeFolder, '.env'));
+  return { skills, images, folder, codeFolder, notes: fs.readFileSync(path.join(DEMO_FILES, 'notes.txt'), 'utf8') };
 }
 
 function seed(model, folder) {
@@ -85,7 +89,7 @@ async function runDemo(win, model) {
   const wc = win.webContents;
   const alive = () => !win.isDestroyed();
   const js = (code) => (alive() ? wc.executeJavaScript(code) : Promise.reject(new Error('closed')));
-  const { skills, images, folder, notes } = prepareFiles();
+  const { skills, images, folder, codeFolder, notes } = prepareFiles();
   setSkillsFolder(wc, skills);
   setImagesFolder(wc, images);
   const { agents, chats, tasks, projects, mcpServers } = seed(model, folder);
@@ -118,6 +122,8 @@ async function runDemo(win, model) {
     localStorage.setItem('ollama-gui.schedule', ${str(tasks)});
     localStorage.setItem('ollama-gui.projects', ${str(projects)});
     localStorage.setItem('ollama-gui.mcpServers', ${str(mcpServers)});
+    localStorage.setItem('ollama-gui.codeSessions', ${str([{ id: 'demo-code', title: 'Calculator', root: codeFolder, model, mode: 'ask', plan: false, numCtx: 32768, messages: [], todos: [], turn: 1, createdAt: Date.now(), updatedAt: Date.now() }])});
+    localStorage.setItem('ollama-gui.codeCurrent', 'demo-code');
     localStorage.setItem('ollama-gui.memorySettings', JSON.stringify({ auto: true, every: 2, file: true }));
     location.reload();`);
   await new Promise((r) => wc.once('did-finish-load', r));
@@ -179,6 +185,18 @@ async function runDemo(win, model) {
     if (!(await clickText('Run plan'))) throw new Error("Couldn't find the Run plan button.");
   };
   const page = '.content-inner > :not(.view-host)';
+  /** Sends a message in the Code tab and waits for the agent to stop (it may wait for the user's approvals). */
+  const codeSend = async (text) => {
+    await type('.code-composer textarea', text);
+    await sleep(300);
+    await js(`document.querySelector('.code-composer .send-btn').click()`);
+    await sleep(2500);
+    for (let t = 0; t < 900; t++) {
+      if (!(await js(`!!document.querySelector('.code-composer .send-btn.stop')`))) return;
+      await sleep(1000);
+    }
+  };
+  const codeSelect = (value) => js(`(() => { const s = document.querySelector('.code-bar .code-select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   /** The Max Tokens field in the chat's settings panel. */
   const setMaxTokens = (n) => js(`(() => {
     const label = [...document.querySelectorAll('.settings label.field')].find((l) => l.innerText.startsWith('Max Tokens'));
@@ -231,6 +249,16 @@ async function runDemo(win, model) {
       await sleep(800);
       await send('What was the approved budget and the new launch date?');
     } },
+    { s: '5b. Code', t: 'The Code tab', say: 'A coding agent for a project folder. This session is the “Calculator” folder, which has a bug: add returns a - b. Its AGENTS.md is read as project rules. The approval is set to ask for every edit and command.', run: async () => { await view('Code'); } },
+    { t: 'Fix a bug', say: 'It runs the tests first: click "Run". Then it proposes an edit with a diff: click "Allow". Then it runs the tests again: "Run" (about 1.5 minutes).', run: () => codeSend('Run the tests (node test.js) and fix whatever fails.') },
+    { t: 'Changes and undo', say: 'The Changes panel shows what changed as a diff. “Undo changes from here” under the reply puts the file back, and Undo all does it for the whole session. You can click it now to see, then ask again later.', run: async () => { await js(`document.querySelector('.code-tabs button')?.click()`); await sleep(300); await js(`document.querySelector('.code-change-head')?.click()`); } },
+    { t: 'Plan first', say: 'Switches to “Edit freely” and turns on Plan first. The agent only reads, shows a plan, and waits: click "Approve and start". Then it edits without asking and ticks off the To-do tab (about 3 minutes).', run: async () => {
+      await codeSelect('safe');
+      await js(`(() => { const c = document.querySelector('.code-toggle input'); if (!c.checked) c.click(); })()`);
+      await sleep(300);
+      await codeSend('Add a subtract(a, b) function to src/calc.js, export it, and add a test for it in test.js. Use a to-do list, then run the tests.');
+    } },
+    { t: 'A secret file', say: 'Even when editing freely, files that may hold secrets ask first. It wants to change .env: click "Don’t allow".', run: async () => { await js(`[...document.querySelectorAll('.code-tabs button')].find((b) => b.innerText.startsWith('To-do'))?.click()`); await codeSend('Append the line DEBUG=1 to the .env file using edit_file.'); } },
     { s: '6. Projects and connections', t: 'Project folders', say: 'A project groups chats with shared instructions, a local folder, and source files. Project Tide has instructions and one source, “Launch facts”. Drag chats onto a project, or right-click one to move it.', run: async () => {
       await openChat('Demo · Project');
       await js(`document.querySelector('.project-row button[title="Project settings"]').click()`);
@@ -362,7 +390,8 @@ async function runDemo(win, model) {
     }
   };
 
-  let i = 0;
+  // For testing one part of the demo: PENUMBRA_DEMO_FROM="The Code tab" starts at the step with that title.
+  let i = Math.max(0, STEPS.findIndex((x) => x.t === process.env.PENUMBRA_DEMO_FROM));
   let err = '';
   for (;;) {
     await show(i, 'idle', err);

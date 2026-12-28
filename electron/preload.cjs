@@ -2,7 +2,7 @@
 // agent tools (chat folder, terminal, web), lets it tell the main process which sites widgets may
 // reach, receive a log of widget requests, and check for app updates, and keep running in the menu bar for scheduled tasks.
 // Typed in src/host.ts.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('penumbraHost', {
   skills: {
@@ -119,6 +119,24 @@ contextBridge.exposeInMainWorld('penumbraHost', {
       const l = (_e, p) => cb(p);
       ipcRenderer.on('images:gen', l);
       return () => ipcRenderer.removeListener('images:gen', l);
+    },
+  },
+  transcribe: {
+    state: () => ipcRenderer.invoke('transcribe:state'),
+    needs: (options, link) => ipcRenderer.invoke('transcribe:needs', options, link),
+    add: (req) => ipcRenderer.invoke('transcribe:add', req),
+    stop: (id) => ipcRenderer.invoke('transcribe:stop', id),
+    pick: () => ipcRenderer.invoke('transcribe:pick'),
+    pathOf: (file) => webUtils.getPathForFile(file),
+    list: () => ipcRenderer.invoke('transcribe:list'),
+    get: (id) => ipcRenderer.invoke('transcribe:get', id),
+    update: (id, patch) => ipcRenderer.invoke('transcribe:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('transcribe:remove', id),
+    removeModel: (id) => ipcRenderer.invoke('transcribe:removeModel', id),
+    onEvent: (cb) => {
+      const l = (_e, p) => cb(p);
+      ipcRenderer.on('transcribe:event', l);
+      return () => ipcRenderer.removeListener('transcribe:event', l);
     },
   },
   profiles: {

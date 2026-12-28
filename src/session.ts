@@ -112,8 +112,8 @@ export interface RunOptions {
 
 /** Actions the chat view offers to other views (it stays mounted, so these keep working). */
 export interface ChatController {
-  /** Starts a new chat with this message (with the last chat's model, or an agent's) and returns its id; null if it can't. */
-  startChat: (text: string, agentId?: string) => string | null;
+  /** Starts a new chat with this message (with the last chat's model, or an agent's), and maybe attached text files, and returns its id; null if it can't. */
+  startChat: (text: string, agentId?: string, files?: { name: string; text: string }[]) => string | null;
   /** Starts an empty chat in a project and shows it. Returns the chat's id. */
   newChat: (projectId: string) => string;
   /** Starts an orchestrator run in a new chat and returns that chat's id. */

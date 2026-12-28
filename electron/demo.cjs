@@ -38,6 +38,10 @@ function prepareFiles() {
   copyDir(path.join(DEMO_FILES, 'code-project'), codeFolder);
   // Stored without the leading dot so packaging can't skip it.
   fs.renameSync(path.join(codeFolder, 'dot-env'), path.join(codeFolder, '.env'));
+  // A finished transcript: speech models are too big to download in a demo. The Transcribe tab looks next to the images folder.
+  const transcripts = path.join(base, 'transcripts');
+  fs.mkdirSync(transcripts, { recursive: true });
+  fs.writeFileSync(path.join(transcripts, 'demo-meeting.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(DEMO_FILES, 'transcript.json'), 'utf8')), createdAt: Date.now() }));
   return { skills, images, folder, codeFolder, notes: fs.readFileSync(path.join(DEMO_FILES, 'notes.txt'), 'utf8') };
 }
 
@@ -309,7 +313,17 @@ async function runDemo(win, model) {
       await js(`document.querySelector('.run-row')?.click(); document.querySelector('.run-log')?.scrollIntoView({ block: 'center', behavior: 'smooth' })`);
     } },
     { s: '9. Images and backups', t: 'Images', say: 'Make pictures on this computer, outside Ollama: search Hugging Face for an image model and download it here (nothing is downloaded in the demo). Then any chat or agent can create images.', run: () => view('Images') },
-    { t: 'Backup', say: 'Save chats, agents, skills, images, scheduled tasks, and settings in one .zip: a Full backup, or an Incremental one with only what changed since the last. A Backup task in the Scheduler does it on a schedule. Restore adds a backup to this profile. Try Back up… if you like: it asks where to save.', run: () => view('Backup') },
+    { s: '9b. Transcripts', t: 'Transcribe', say: 'Turns recordings, videos, and links (YouTube and most video sites) into text on this computer, in 99 languages. Song lyrics takes the music out first, and Speakers tells people apart. The speech model downloads the first time (nothing is downloaded in the demo).', run: async () => { await view('Transcribe'); await js(`document.querySelector('.sidebar button[title="New transcript"]')?.click()`); } },
+    { t: 'A finished transcript', say: 'A meeting with three speakers, in two languages. Click “Speaker 3” to name them (it’s Diego), and double-click a line to fix its words or who said it. Export saves text, Markdown, subtitles, or synced lyrics. Your own transcripts also play the sound, line by line.', run: async () => {
+      await js(`[...document.querySelectorAll('.sidebar .conv-item')].find((e) => e.innerText.includes('Project Tide stand-up'))?.click()`);
+      await sleep(500);
+    } },
+    { t: 'Ask about it', say: 'Summarize opens a chat with the transcript attached, with enough context for all of it (about 20 seconds). It should find the hire, the job post by Thursday, and the failing payment tests.', run: async () => {
+      if (!(await clickText('Summarize'))) throw new Error("Couldn't find Summarize. Open the transcript first.");
+      await sleep(1500);
+      await waitDone();
+    } },
+    { s: '9. Images and backups', t: 'Backup', say: 'Save chats, agents, skills, images, scheduled tasks, and settings in one .zip: a Full backup, or an Incremental one with only what changed since the last. A Backup task in the Scheduler does it on a schedule. Restore adds a backup to this profile. Try Back up… if you like: it asks where to save.', run: () => view('Backup') },
     { t: 'Back up one chat', say: 'The button at the top right of a chat (next to the settings panel button) backs up just that chat, with its agent, skills, and images.', run: async () => {
       await openChat('Demo · Writer');
       await js(`document.querySelector('.view-host .topbar-backup')?.animate([{ boxShadow: '0 0 0 0 #6c5ce7' }, { boxShadow: '0 0 0 8px rgba(108,92,231,0)' }], { duration: 900, iterations: 3 })`);

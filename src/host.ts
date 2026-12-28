@@ -22,6 +22,57 @@ export interface UpdateInfo {
   file?: { name: string; size: number } | null;
 }
 
+/** A line of a transcript: when it's said, by whom (numbered by who speaks first), and in which language. */
+export interface TranscriptSegment { start: number; end: number; text: string; speaker?: number; lang?: string }
+
+export interface TranscribeOptions {
+  model: string;
+  /** Two-letter code, or empty to find out from the sound. */
+  language: string;
+  /** Take the music and noise out first, and go by sung lines. */
+  lyrics: boolean;
+  /** null: don't tell speakers apart. 0: work out how many there are. */
+  speakers: number | null;
+}
+
+export type TranscribePhase = 'waiting' | 'installing' | 'fetching' | 'preparing' | 'vocals' | 'speakers' | 'finding' | 'transcribing' | 'done' | 'stopped' | 'error';
+
+export interface TranscribeJob {
+  id: string;
+  title: string;
+  phase: TranscribePhase;
+  pct?: number;
+  /** What is being downloaded, and how far. */
+  file?: string;
+  got?: number;
+  total?: number;
+  segments: TranscriptSegment[];
+  error?: string;
+  speakers: boolean;
+}
+
+export interface TranscriptInfo {
+  id: string;
+  title: string;
+  createdAt: number;
+  duration: number;
+  source: { kind: 'file'; path: string } | { kind: 'link'; url: string; uploader?: string };
+  model: string;
+  language: string;
+  lyrics: boolean;
+  /** Names given to speakers, by number. */
+  names: Record<string, string>;
+  /** The job stopped before the end. */
+  partial?: boolean;
+  /** There is a copy of the sound to listen to. */
+  audio: boolean;
+}
+export type Transcript = TranscriptInfo & { segments: TranscriptSegment[] };
+export type TranscriptRow = TranscriptInfo & { count: number; preview: string };
+
+export interface TranscribeModel { id: string; label: string; note: string; size: number; installed: boolean; /** Only these languages; missing means nearly all. */ languages?: string[] }
+export interface TranscribeState { supported: boolean; models: TranscribeModel[]; jobs: TranscribeJob[]; disk: number }
+
 export interface ImageModel {
   id: string;
   repo: string;
@@ -241,6 +292,24 @@ export interface PenumbraHost {
     install: (file: string) => Promise<'opened' | 'shown'>;
     reveal: () => Promise<void>;
     onProgress: (cb: (p: { got: number; total: number }) => void) => () => void;
+  };
+  transcribe: {
+    state: () => Promise<TranscribeState>;
+    /** Bytes a job with these options downloads first. */
+    needs: (options: TranscribeOptions, link: boolean) => Promise<number>;
+    /** Queues a file or a link; resolves to the job's id, which its transcript keeps. */
+    add: (req: { file?: string; url?: string; options: TranscribeOptions }) => Promise<string>;
+    stop: (id: string) => Promise<void>;
+    pick: () => Promise<string[]>;
+    /** Where a dropped file is on disk. */
+    pathOf: (file: File) => string;
+    list: () => Promise<TranscriptRow[]>;
+    get: (id: string) => Promise<Transcript | null>;
+    update: (id: string, patch: { title?: string; names?: Record<string, string>; segments?: TranscriptSegment[] }) => Promise<Transcript>;
+    /** Moves the transcript and its sound to the Trash. */
+    remove: (id: string) => Promise<void>;
+    removeModel: (id: string) => Promise<void>;
+    onEvent: (cb: (job: Omit<TranscribeJob, 'segments'> & { segment?: TranscriptSegment }) => void) => () => void;
   };
   images: {
     status: () => Promise<ImagesStatus>;

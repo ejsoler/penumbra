@@ -93,6 +93,14 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 - Click any image to open it full-window: zoom, pan, step through a set, and copy its prompt
 - Make agent and profile avatars with your image model
 
+**Transcripts**
+- A **Transcribe** tab turns audio and video files, or a link (YouTube and most video and podcast sites), into text on your computer
+- Two speech models: **Whisper Turbo** (99 languages, best for music and noise) and **Parakeet V3** (25 European languages, about ten times faster). The language is detected, and one recording can mix several
+- **Song lyrics, or a noisy recording:** takes the music and noise out first and transcribes the voices that are left, line by line
+- **Speakers:** tells who speaks when, counting them for you or with the number you give. Name them, and fix any line by hand
+- Listen along (click a line to hear it), and export as text, Markdown, subtitles (`.srt`, `.vtt`), or synced lyrics (`.lrc`)
+- Summarize, translate, or ask about a transcript in a chat with your local model, with enough context for all of it
+
 **Profiles** *(new in 0.3.0)*
 - Separate profiles, each with its own chats, agents, skills, settings, scheduled tasks, and images; downloaded models are shared
 - Lock a profile with a password, move chats between profiles, and pick the one that opens at startup
@@ -113,6 +121,8 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 | A project: its chats, instructions, folder, and sources | Memory notes, updated by the model every few messages |
 | ![Code: the agent fixed a bug and the Changes panel shows the diff](docs/screenshots/code.webp) | ![Code: a plan you approve, then a to-do list the agent ticks off](docs/screenshots/code-plan.webp) |
 | Code: the agent fixed a bug, with the change as a diff you can undo | Code: a plan you approve first, then a to-do list |
+| ![Transcribe: files, links, songs, languages, and speakers](docs/screenshots/transcribe.webp) | ![A transcript with three speakers in two languages](docs/screenshots/transcript.webp) |
+| Transcribe files, video links, and songs | A transcript with three speakers, in two languages |
 | ![An app Penumbra uses through MCP](docs/screenshots/connections.webp) | ![Penumbra as a server, with Claude Code connected](docs/screenshots/mcp-server.webp) |
 | An app Penumbra uses through MCP | Penumbra as a server, with Claude Code connected |
 | ![The chat Claude Code made when it delegated a job to Penumbra](docs/screenshots/claude-code-chat.webp) | ![An interactive answer](docs/screenshots/chat-widget.webp) |
@@ -195,11 +205,12 @@ OLLAMA_HOST=0.0.0.0 OLLAMA_ORIGINS=* ollama serve
 ## Project structure
 
 ```
-electron/         Electron main process, preload bridge, skills, tools (files, terminal, web), update check, menu bar, image generation, profiles, backups
+electron/         Electron main process, preload bridge, skills, tools (files, terminal, web), update check, menu bar, image generation, transcription, profiles, backups
 src/
   updates.ts      Update check state (the sidebar icon, Updates tab, and Options panel)
   backup.ts       What goes into a backup, and merging one back in
   scheduler.ts    Scheduled tasks: timing, running them, menu bar status
+  transcripts.ts  Transcription jobs, transcripts, and their export formats
   images.ts       Image models, downloads, and generation state
   profile.ts      Your name and avatar, synced with the profile list
   api.ts          Ollama REST client (streaming chat, pull, show, ps…)
@@ -210,7 +221,7 @@ src/
   agents/         Agent loop, tools, skills, agents store, orchestrator planning
   components/     Model picker, Markdown renderer, widget frame, plan card, context menu, icons
   widgets/        Widget sandbox document, system prompt, bundled chart/3D libraries
-  views/          Home, Chat, Orchestrator, Scheduler, Images, Agents & Skills, Backup, Updates, My Models, Discover, Hugging Face, Options
+  views/          Home, Chat, Orchestrator, Scheduler, Images, Transcribe, Agents & Skills, Backup, Updates, My Models, Discover, Hugging Face, Options
 build/            App icon source, icon generator, install script
 ```
 
@@ -227,6 +238,8 @@ Widgets can download from a list of approved sites (map tiles, script CDNs, and 
 Scheduled tasks run unattended, so they only skip the usual questions for what you allow in each task (opening websites, running commands); everything else waits for you. A command task runs its command without asking each time, since you wrote it.
 
 Image models and the image engine are downloaded only when you choose a model in the Images tab, from Hugging Face and stable-diffusion.cpp's GitHub releases, and checked against the hashes they publish.
+
+Transcription runs on your computer: the sound is never uploaded. The first time, Penumbra downloads what it needs: the speech engine ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), from npm), a Node runtime (nodejs.org), and ffmpeg (GitHub), each at a fixed version checked against a hash built into the app; the models, from Hugging Face and GitHub; and, for links, the newest [yt-dlp](https://github.com/yt-dlp/yt-dlp) (GitHub), checked against its published hash. A link's sound is fetched from that site like a browser would, so its terms apply: only transcribe what you have the right to use. Transcripts and a small copy of their sound stay in Penumbra's data folder until you delete them, and aren't part of backups yet.
 
 Profiles keep their data apart, and a profile's password is an app lock: Penumbra won't open the profile without it, but the files on disk aren't encrypted, so use FileVault or BitLocker if others can access your computer. Passwords are stored only as a salted hash.
 

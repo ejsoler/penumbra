@@ -74,6 +74,10 @@ const STEPS: Step[] = [
   { title: 'Orchestrator runs', body: 'Every orchestrator run is listed here. + starts a new one.', target: '.content-inner > aside.sidebar', view: 'orchestrator' },
   { title: 'Plan, review, run', body: 'Describe a goal and pick the planner model. The orchestrator proposes tasks and the agents for them (creating new ones if needed). You edit and approve the plan, then follow it on a board with a column per agent, and get the final answer. Edit plan on a finished run changes its goal, task instructions, or agents, adds new ones, and runs it again: tasks you leave alone keep their results, and what was made before stays under Earlier results.', target: '.content-inner > main', view: 'orchestrator' },
 
+  // Transcribe
+  { title: 'Transcribe', body: 'Turn audio and video files, or a link (YouTube and most video sites), into text on this computer. Whisper Turbo knows 99 languages; Parakeet V3 is much faster for 25 European ones. For songs and noisy recordings, the lyrics option takes the music out first and keeps the voices. Speakers tells people apart. The model you pick downloads the first time.', target: '.content-inner > main', view: 'transcribe' },
+  { title: 'Your transcripts', body: 'Each one opens to read while you listen: click a line to hear it, double-click to fix its words or who said it, and name the speakers. Export it as text, Markdown, subtitles (.srt, .vtt), or synced lyrics (.lrc), or have a model summarize, translate, or answer questions about it in a chat.', target: '.content-inner > aside.sidebar', view: 'transcribe' },
+
   // Scheduler
   { title: 'Scheduled tasks', body: 'New task runs a prompt, an agent, an orchestrator goal, a terminal command, or a backup once, daily or on chosen days, or every few minutes or hours. Each task keeps its own chat and a run log.', target: 'button[title="New task"]', view: 'scheduler' },
   { title: 'While tasks are on', body: 'Penumbra can stay in the menu bar when you close the window, so tasks run on time, and notify you when one finishes or needs your OK.', target: '.content-inner > main .panel:last-child', view: 'scheduler' },

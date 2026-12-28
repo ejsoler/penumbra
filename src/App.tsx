@@ -6,10 +6,12 @@ import { DiscoverView } from './views/DiscoverView';
 import { useDownloads } from './downloads';
 import { DeveloperView, developerFocus } from './views/DeveloperView';
 import { AgentsView } from './views/AgentsView';
-import { Bot, CalendarClock, Code, DatabaseBackup, Folder, FolderOpen, House, ImageIcon, MessageSquare, PanelLeftClose, PanelLeftOpen, Plug, Settings, Telescope, Workflow } from './components/icons';
+import { AudioLines, Bot, CalendarClock, Code, DatabaseBackup, Folder, FolderOpen, House, ImageIcon, MessageSquare, PanelLeftClose, PanelLeftOpen, Plug, Settings, Telescope, Workflow } from './components/icons';
 import { WorkspaceView } from './views/WorkspaceView';
 import { SchedulerView } from './views/SchedulerView';
 import { ImagesView } from './views/ImagesView';
+import { TranscribeView } from './views/TranscribeView';
+import { startTranscripts, useTranscribing } from './transcripts';
 import { UpdatesView } from './views/UpdatesView';
 import { BackupView } from './views/BackupView';
 import { HomeView } from './views/HomeView';
@@ -34,7 +36,7 @@ import { host, type ProfileInfo } from './host';
 import { syncProfile } from './profile';
 import { startUpdateChecks } from './updates';
 
-type View = 'home' | 'chat' | 'code' | 'projects' | 'orchestrator' | 'scheduler' | 'agents' | 'connections' | 'images' | 'models' | 'discover' | 'developer' | 'updates' | 'backup';
+type View = 'home' | 'chat' | 'code' | 'projects' | 'orchestrator' | 'scheduler' | 'agents' | 'connections' | 'images' | 'transcribe' | 'models' | 'discover' | 'developer' | 'updates' | 'backup';
 
 const NAV: { id: View; label: string; icon: typeof MessageSquare }[] = [
   { id: 'home', label: 'Home', icon: House },
@@ -46,6 +48,7 @@ const NAV: { id: View; label: string; icon: typeof MessageSquare }[] = [
   { id: 'agents', label: 'Agents & Skills', icon: Bot },
   { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'images', label: 'Images', icon: ImageIcon },
+  { id: 'transcribe', label: 'Transcribe', icon: AudioLines },
   { id: 'backup', label: 'Backup', icon: DatabaseBackup },
   { id: 'developer', label: 'Options', icon: Settings },
   { id: 'models', label: 'My Models', icon: FolderOpen },
@@ -93,9 +96,13 @@ function Main() {
   const pulling = Object.values(dl.downloads).some((d) => d.state === 'downloading');
   const running = !!streaming.use();
   const codeRunning = useAnyCodeRunning();
+  const transcribing = useTranscribing();
   useEffect(startUpdateChecks, []);
   useEffect(startScheduler, []);
   useEffect(startImages, []);
+  useEffect(() => {
+    startTranscripts();
+  }, []);
   useEffect(startMcp, []);
   useEffect(startMcpServer, []);
   useEffect(() => {
@@ -133,6 +140,7 @@ function Main() {
             {id === 'discover' && pulling && <span className="rail-dot" />}
             {id === 'chat' && running && view !== 'chat' && <span className="rail-dot" />}
             {id === 'code' && codeRunning && view !== 'code' && <span className="rail-dot" />}
+            {id === 'transcribe' && transcribing && view !== 'transcribe' && <span className="rail-dot" />}
             {id === 'scheduler' && scheduler.running && view !== 'scheduler' && <span className="rail-dot" />}
           </button>
         ))}
@@ -181,6 +189,7 @@ function Main() {
           {view === 'projects' && <ProjectsView onOpenChat={openChat} />}
           {view === 'scheduler' && <SchedulerView ollama={ollama} onOpenChat={openChat} />}
           {view === 'images' && <ImagesView />}
+          {view === 'transcribe' && <TranscribeView />}
           {view === 'agents' && <AgentsView ollama={ollama} onChatWithAgent={chatWithAgent} />}
           {view === 'models' && <ModelsView ollama={ollama} onChatWith={chatWith} />}
           {view === 'discover' && <DiscoverView ollama={ollama} dl={dl} />}

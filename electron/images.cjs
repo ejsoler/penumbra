@@ -15,7 +15,7 @@ const { checkRoot } = require('./tools.cjs');
 const HF = 'https://huggingface.co';
 const ENGINE_REPO = 'leejet/stable-diffusion.cpp';
 const USER_AGENT = `Penumbra/${app.getVersion()} (+https://github.com/ejsoler/penumbra)`;
-const TRUSTED = ['api.github.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cdn-lfs-us-1.huggingface.co', 'cas-bridge.xethub.hf.co', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'];
+const TRUSTED = ['api.github.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cdn-lfs-us-1.huggingface.co', 'cas-bridge.xethub.hf.co', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'nodejs.org', 'registry.npmjs.org'];
 
 const base = () => path.join(app.getPath('userData'), 'images');
 const dirs = () => ({
@@ -201,7 +201,11 @@ async function fetchFile({ url, dest, size, sha256, onBytes, signal }) {
 
 // Generated images are shown in chats as penumbra-image://img/<path>, served only for images Penumbra made,
 // so chats store a short reference instead of megabytes of image data. Must run before app ready.
-protocol.registerSchemesAsPrivileged([{ scheme: 'penumbra-image', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// The sound of a transcript (transcribe.cjs) has its own scheme; Electron takes them all in one call.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'penumbra-image', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'penumbra-audio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
 
 /** Serves a profile's images on its session (each profile has its own session). */
 function serveImages(ses = session.defaultSession, dir = base()) {
@@ -543,4 +547,4 @@ function registerImages() {
   });
 }
 
-module.exports = { registerImages, setImagesFolder, serveImages, imagesStore: { dirFor, readHistory, writeHistory, saveDir } };
+module.exports = { registerImages, setImagesFolder, serveImages, fetchFile, get, hfInfo, hfUrl, imagesStore: { dirFor, readHistory, writeHistory, saveDir } };

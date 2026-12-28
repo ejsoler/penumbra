@@ -9,6 +9,7 @@ const { registerUpdates } = require('./updates.cjs');
 const { registerTray, attachWindow, showWindow, mainWindow } = require('./tray.cjs');
 const { registerDemo } = require('./demo.cjs');
 const { registerImages } = require('./images.cjs');
+const { registerTranscribe } = require('./transcribe.cjs');
 const { registerBackup } = require('./backup.cjs');
 const { registerMcp } = require('./mcp.cjs');
 const { registerMcpServer } = require('./mcp-server.cjs');
@@ -211,6 +212,7 @@ app.whenReady().then(() => {
   registerUpdates();
   registerTray();
   registerImages();
+  registerTranscribe();
   registerBackup();
   registerMcp();
   registerMcpServer();

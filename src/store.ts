@@ -61,6 +61,8 @@ export interface Conversation {
   memory?: MemoryItem[];
   /** The last message the memory has looked at. */
   memoryUpTo?: string;
+  /** The least context this chat's replies need, to fit a long file it started with. */
+  minCtx?: number;
   /** Memory is off for this chat. */
   memoryOff?: boolean;
 }

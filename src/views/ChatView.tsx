@@ -108,7 +108,7 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
   const memoryNotice = useMemoryNotice();
   const project = projects.find((p) => p.id === current?.projectId);
   const usesTools = caps.includes('tools') && (agent ? agent.tools : current?.tools ?? DEFAULT_CHAT_TOOLS).some((t) => (t === 'skills' ? enabledSkills().length > 0 : t === 'images' ? hasImageModel() : true));
-  const numCtx = interactive || usesTools || project?.sources.length ? Math.max(params.num_ctx, INTERACTIVE_MIN_CTX) : params.num_ctx;
+  const numCtx = Math.max(current?.minCtx ?? 0, params.num_ctx, interactive || usesTools || project?.sources.length ? INTERACTIVE_MIN_CTX : 0);
   // How full the context is: the last reply's measured size, or the estimate right after summarizing.
   const lastStats = current ? [...current.messages].reverse().find((m) => m.stats) : undefined;
   const contextTokens = current?.summary?.estimate && current.summary.statsMsg === lastStats?.id
@@ -494,10 +494,11 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
       folder: chatFolder(conv),
       net: conv.net,
       project: getProject(conv.projectId),
-      numCtx: isInteractive(conv) ? Math.max(params.num_ctx, INTERACTIVE_MIN_CTX) : params.num_ctx,
+      numCtx: Math.max(conv.minCtx ?? 0, params.num_ctx, isInteractive(conv) ? INTERACTIVE_MIN_CTX : 0),
       memoryConvId: run.fresh || conv.memoryOff ? undefined : conv.id,
     });
     const options = genOptions(agent?.temperature, isInteractive(conv) || tools.length > 0);
+    options.num_ctx = Math.max(options.num_ctx, conv.minCtx ?? 0);
     const sendable = run.fresh ? history.slice(-1) : history;
     let summary = run.fresh ? undefined : conv.summary;
     // Continuing: the cut-off reply is the last message, and Ollama picks it up from where it stopped.
@@ -651,11 +652,15 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
   // Other views (the Orchestrator page) drive runs through this; the chat view stays mounted.
   chatController.current = {
     newChat: (projectId) => createChatIn(projectId),
-    startChat: (text, agentId) => {
+    startChat: (text, agentId, files) => {
       const model = (agentId && getAgent(agentId)?.model) || current?.model || '';
       if (streamingId || !text.trim() || !model) return null;
-      const user: UiMessage = { id: uid(), role: 'user', content: text.trim() };
-      const conv: Conversation = { ...newConversation(model), title: text.trim().slice(0, 48), ...(agentId ? { agentId } : {}), messages: [user] };
+      const user: UiMessage = { id: uid(), role: 'user', content: text.trim(), ...(files?.length ? { files } : {}) };
+      const conv: Conversation = {
+        ...newConversation(model), title: (files?.[0]?.name.replace(/\.\w+$/, '') ?? text.trim()).slice(0, 48), ...(agentId ? { agentId } : {}), messages: [user],
+        // A long file needs room, or Ollama quietly drops the start of it. No widgets: their instructions take room too.
+        ...(files?.length ? { interactive: false, minCtx: contextFor(files) } : {}),
+      };
       setConversations((cs) => [conv, ...cs]);
       setCurrentId(conv.id);
       generate(conv, [user]);
@@ -953,6 +958,12 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
 
 type Attachment = { name: string; text: string };
 const MAX_ATTACHMENT = 200 * 1024;
+
+/** The context length that fits these files with room to answer (up to 128K). */
+const contextFor = (files: Attachment[]) => {
+  const tokens = files.reduce((n, f) => n + f.text.length, 0) / 3 + 6000;
+  return Math.min(131072, Math.ceil(tokens / 4096) * 4096);
+};
 
 function ApprovalBar({ req, onAnswer }: { req: ApprovalRequest; onAnswer: (a: Approval) => void }) {
   return (

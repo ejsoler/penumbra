@@ -1,0 +1,96 @@
+{
+ "id": "demo-meeting",
+ "title": "Project Tide stand-up",
+ "createdAt": 1,
+ "source": {
+  "kind": "file",
+  "path": "stand-up.m4a"
+ },
+ "model": "whisper",
+ "language": "",
+ "lyrics": false,
+ "duration": 54.6,
+ "names": {
+  "0": "Elena",
+  "1": "Marisol"
+ },
+ "segments": [
+  {
+   "start": 0,
+   "end": 3.8,
+   "text": "Good morning. Let's go over where Project Tide stands.",
+   "speaker": 0,
+   "lang": "en"
+  },
+  {
+   "start": 3.9,
+   "end": 9.2,
+   "text": "The beta opens on March third, and the launch is on March fourteenth.",
+   "speaker": 0,
+   "lang": "en"
+  },
+  {
+   "start": 9.9,
+   "end": 15.4,
+   "text": "Twelve of the fifteen tasks are done. The payment screen is the one that worries me.",
+   "speaker": 1,
+   "lang": "en"
+  },
+  {
+   "start": 15.5,
+   "end": 19.6,
+   "text": "The tests fail about one time in ten, and we don't know why yet.",
+   "speaker": 1,
+   "lang": "en"
+  },
+  {
+   "start": 20.3,
+   "end": 25.1,
+   "text": "I can look at it this afternoon. It sounds like the timeout we saw in January.",
+   "speaker": 2,
+   "lang": "en"
+  },
+  {
+   "start": 25.9,
+   "end": 31.0,
+   "text": "Good. Marisol, how is the budget?",
+   "speaker": 0,
+   "lang": "en"
+  },
+  {
+   "start": 31.6,
+   "end": 38.4,
+   "text": "We have spent thirty one thousand of the forty eight, so there is room for one more tester.",
+   "speaker": 1,
+   "lang": "en"
+  },
+  {
+   "start": 39.0,
+   "end": 44.2,
+   "text": "Then let's hire one. Diego, can you write the job post by Thursday?",
+   "speaker": 0,
+   "lang": "en"
+  },
+  {
+   "start": 44.8,
+   "end": 47.0,
+   "text": "Yes, I'll send it to you both.",
+   "speaker": 2,
+   "lang": "en"
+  },
+  {
+   "start": 47.6,
+   "end": 51.3,
+   "text": "Perfect. Y para el equipo de Ponce: la reunión del viernes es a las diez.",
+   "speaker": 0,
+   "lang": "es"
+  },
+  {
+   "start": 51.9,
+   "end": 54.0,
+   "text": "Entendido, gracias.",
+   "speaker": 1,
+   "lang": "es"
+  }
+ ]
+}

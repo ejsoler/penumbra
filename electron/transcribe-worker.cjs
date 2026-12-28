@@ -191,7 +191,7 @@ function turns(so, cfg, x) {
 // ---- words ----------------------------------------------------------------------------------------
 
 // What Whisper makes up when it hears no words (from the subtitles it learned from).
-const PHANTOM = /^\W*((thanks|thank you)( so much)? for watching|please subscribe|subt[ií]tulos? (realizados )?por.*|sous-titres? .*|untertitel.*|amara\.org.*|www\..*|\[?(music|música|musik|musique|applause|aplausos|silence)\]?)\W*$/i;
+const PHANTOM = /^\W*((thanks|thank you)( so much)? for watching|(please )?subscribe|¡?suscr[ií]b[ea]\w*.*|gracias por ver.*|subt[ií]tulos? (realizados )?por.*|sous-titres? .*|untertitel.*|amara\.org.*|www\..*|\[?(music|música|musik|musique|applause|aplausos|silence)\]?)\W*$/i;
 
 /** The text without markers for music, or phrases stuck on repeat. */
 function tidy(text) {
@@ -232,6 +232,34 @@ function sentences(r, secs) {
   return out;
 }
 
+/** How alike two texts are, 0 to 1, by the pairs of letters they share (so it works in any script). */
+function alike(a, b) {
+  const pairs = (t) => {
+    const c = t.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+    const m = new Map();
+    for (let i = 0; i < c.length - 1; i++) m.set(c.slice(i, i + 2), (m.get(c.slice(i, i + 2)) ?? 0) + 1);
+    return [m, Math.max(0, c.length - 1)];
+  };
+  const [p, n] = pairs(a);
+  const [q, k] = pairs(b);
+  if (!n || !k) return 0;
+  let same = 0;
+  for (const [x, c] of p) same += Math.min(c, q.get(x) ?? 0);
+  return (2 * same) / (n + k);
+}
+
+/**
+ * The hearing the others agree with most. On singing, the model now and then writes a shout, a thank-you, or a
+ * loop instead of a whole verse, but rarely the same one twice; the real words are what the hearings share.
+ */
+function agreed(results) {
+  const texts = results.map((r) => tidy(r.text));
+  const score = texts.map((t, i) => texts.reduce((n, o, k) => n + (k === i ? 0 : alike(t, o)), 0));
+  const best = score.indexOf(Math.max(...score));
+  // No agreement at all: the first one, which has the music taken out.
+  return score[best] > 0.3 ? results[best] : results[0];
+}
+
 function recognizer(so, cfg) {
   const base = (language) => ({
     featConfig: { sampleRate: SR, featureDim: 80 },
@@ -263,10 +291,11 @@ async function main(cfg) {
   const so = require(cfg.engine);
   const wav = path.join(cfg.tmp, 'speech.raw');
   const stereo = path.join(cfg.tmp, 'music.raw');
+  const mix = path.join(cfg.tmp, 'mix.raw'); // the original, music and all
 
   // 1. The sound, whatever the file is: samples for the models, and a small copy to listen along with.
   say({ phase: 'preparing' });
-  const target = cfg.lyrics ? ['-ac', '2', '-ar', String(SR_MUSIC), '-f', 's16le', stereo] : ['-ac', '1', '-ar', String(SR), '-f', 's16le', wav];
+  const target = cfg.lyrics ? ['-ac', '2', '-ar', String(SR_MUSIC), '-f', 's16le', stereo, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', String(SR), '-f', 's16le', mix] : ['-ac', '1', '-ar', String(SR), '-f', 's16le', wav];
   let total = 0;
   let log;
   try {
@@ -291,6 +320,7 @@ async function main(cfg) {
     fs.rmSync(vocals, { force: true });
   }
   const x = readAll(wav);
+  const whole = cfg.lyrics ? readAll(mix) : null;
   const duration = x.length / SR;
   say({ info: { duration } });
   if (duration < 0.3) throw new Error('This file has no sound to transcribe.');
@@ -308,7 +338,13 @@ async function main(cfg) {
     // A little air on both sides, or the first and last words get clipped.
     const from = Math.max(0, a - SR * 0.2);
     const samples = x.slice(from, Math.min(x.length, b + SR * 0.2));
-    let r = hear(samples);
+    let r;
+    if (whole) {
+      // Songs are heard three ways: the voice alone, with some of the original (which hides what taking the
+      // music out does to a voice), and the original.
+      const full = whole.slice(from, from + samples.length);
+      r = agreed([hear(samples), hear(samples.map((v, i) => v * 0.7 + (full[i] ?? 0) * 0.3)), ...(full.length ? [hear(full)] : [])]);
+    } else r = hear(samples);
     const secs = (b - a) / SR;
     if (cfg.model.kind === 'whisper' && !cfg.language) {
       // In a very short piece the language is a guess. If it's one this recording hasn't used, go with its main one.

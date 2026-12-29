@@ -70,8 +70,26 @@ export interface TranscriptInfo {
 export type Transcript = TranscriptInfo & { segments: TranscriptSegment[] };
 export type TranscriptRow = TranscriptInfo & { count: number; preview: string };
 
-export interface TranscribeModel { id: string; label: string; note: string; size: number; installed: boolean; /** Only these languages; missing means nearly all. */ languages?: string[] }
-export interface TranscribeState { supported: boolean; models: TranscribeModel[]; jobs: TranscribeJob[]; disk: number }
+export interface TranscribeModel {
+  id: string;
+  label: string;
+  note: string;
+  repo: string;
+  size: number;
+  installed: boolean;
+  /** Offered in the Transcribe tab even before it's downloaded. */
+  main: boolean;
+  /** One Penumbra knows, not added from Hugging Face. */
+  suggested: boolean;
+  /** Only these languages; missing means nearly all, and empty means it isn't known. */
+  languages?: string[];
+}
+/** A part some options need: vocal isolation, speaker separation, and the link reader. */
+export interface TranscribeHelper { id: string; label: string; note: string; size: number; installed: boolean; version?: string }
+export interface SpeechDownload { id: string; label: string; phase: 'waiting' | 'downloading' | 'done' | 'cancelled' | 'error'; file?: string; got?: number; total?: number; error?: string }
+export interface TranscribeState { supported: boolean; models: TranscribeModel[]; helpers: TranscribeHelper[]; engine: string | null; downloads: SpeechDownload[]; jobs: TranscribeJob[]; disk: number }
+/** What a Hugging Face repo has for the speech engine; `reason` says why not. */
+export interface SpeechRepo { kind: 'whisper' | 'parakeet' | null; reason: string | null; languages: string[] | null; variants: { id: string; name: string; compact: boolean; size: number }[] }
 
 export interface ImageModel {
   id: string;
@@ -308,7 +326,15 @@ export interface PenumbraHost {
     update: (id: string, patch: { title?: string; names?: Record<string, string>; segments?: TranscriptSegment[] }) => Promise<Transcript>;
     /** Moves the transcript and its sound to the Trash. */
     remove: (id: string) => Promise<void>;
+    /** Deletes a model or a helper. */
     removeModel: (id: string) => Promise<void>;
+    /** Looks at a Hugging Face repo without downloading the model. */
+    inspect: (repo: string) => Promise<SpeechRepo>;
+    /** Downloads a known model or helper, or a variant that `inspect` found in `repo`. */
+    download: (req: { id: string; repo?: string }) => Promise<void>;
+    cancelDownload: (id: string) => Promise<void>;
+    openModels: () => Promise<string>;
+    onDownload: (cb: (d: SpeechDownload) => void) => () => void;
     onEvent: (cb: (job: Omit<TranscribeJob, 'segments'> & { segment?: TranscriptSegment }) => void) => () => void;
   };
   images: {

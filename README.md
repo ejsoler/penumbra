@@ -96,6 +96,7 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 **Transcripts**
 - A **Transcribe** tab turns audio and video files, or a link (YouTube and most video and podcast sites), into text on your computer
 - Two speech models: **Whisper Turbo** (99 languages, best for music and noise) and **Parakeet V3** (25 European languages, about ten times faster). The language is detected, and one recording can mix several
+- **Find models** searches Hugging Face for more Whisper and NeMo speech models, including ones tuned for a single language, and checks each one works before you download it. **My models** shows what's on your computer, updates the link reader, and deletes what you don't need
 - **Song lyrics, or a noisy recording:** takes the music and noise out first and transcribes the voices that are left, line by line
 - **Speakers:** tells who speaks when, counting them for you or with the number you give. Name them, and fix any line by hand
 - Listen along (click a line to hear it), and export as text, Markdown, subtitles (`.srt`, `.vtt`), or synced lyrics (`.lrc`)
@@ -123,6 +124,8 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 | Code: the agent fixed a bug, with the change as a diff you can undo | Code: a plan you approve first, then a to-do list |
 | ![Transcribe: files, links, songs, languages, and speakers](docs/screenshots/transcribe.webp) | ![A transcript with three speakers in two languages](docs/screenshots/transcript.webp) |
 | Transcribe files, video links, and songs | A transcript with three speakers, in two languages |
+| ![Find speech models on Hugging Face](docs/screenshots/transcribe-models.webp) | |
+| Find speech models: suggestions, and a Hugging Face search | |
 | ![An app Penumbra uses through MCP](docs/screenshots/connections.webp) | ![Penumbra as a server, with Claude Code connected](docs/screenshots/mcp-server.webp) |
 | An app Penumbra uses through MCP | Penumbra as a server, with Claude Code connected |
 | ![The chat Claude Code made when it delegated a job to Penumbra](docs/screenshots/claude-code-chat.webp) | ![An interactive answer](docs/screenshots/chat-widget.webp) |
@@ -239,7 +242,7 @@ Scheduled tasks run unattended, so they only skip the usual questions for what y
 
 Image models and the image engine are downloaded only when you choose a model in the Images tab, from Hugging Face and stable-diffusion.cpp's GitHub releases, and checked against the hashes they publish.
 
-Transcription runs on your computer: the sound is never uploaded. The first time, Penumbra downloads what it needs: the speech engine ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), from npm), a Node runtime (nodejs.org), and ffmpeg (GitHub), each at a fixed version checked against a hash built into the app; the models, from Hugging Face and GitHub; and, for links, the newest [yt-dlp](https://github.com/yt-dlp/yt-dlp) (GitHub), checked against its published hash. A link's sound is fetched from that site like a browser would, so its terms apply: only transcribe what you have the right to use. Transcripts and a small copy of their sound stay in Penumbra's data folder until you delete them, and aren't part of backups yet.
+Transcription runs on your computer: the sound is never uploaded. The first time, Penumbra downloads what it needs: the speech engine ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), from npm), a Node runtime (nodejs.org), and ffmpeg (GitHub), each at a fixed version checked against a hash built into the app; the models, from Hugging Face and GitHub (checked against their published hashes); and, for links, the newest [yt-dlp](https://github.com/yt-dlp/yt-dlp) (GitHub), checked against its published hash. A link's sound is fetched from that site like a browser would, so its terms apply: only transcribe what you have the right to use. Transcripts and a small copy of their sound stay in Penumbra's data folder until you delete them, and aren't part of backups yet.
 
 Profiles keep their data apart, and a profile's password is an app lock: Penumbra won't open the profile without it, but the files on disk aren't encrypted, so use FileVault or BitLocker if others can access your computer. Passwords are stored only as a salted hash.
 

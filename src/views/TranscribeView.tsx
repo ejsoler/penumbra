@@ -3,22 +3,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatBytes } from '../api';
 import { copyText, downloadFile } from '../components/ContextMenu';
-import { AudioLines, Check, Copy, FileDown, FileText, FolderOpen, Link, Loader2, MessageSquare, Music, Plus, Square, Trash2, X } from '../components/icons';
-import { host, type TranscribeJob, type TranscribeOptions, type Transcript, type TranscriptSegment } from '../host';
+import { AudioLines, Check, ChevronDown, ChevronRight, Copy, Download, FileDown, FileText, FolderOpen, Link, Loader2, MessageSquare, Music, Plus, Search, Square, Trash2, X } from '../components/icons';
+import { compact, searchSpeechModels, type HfModel } from '../hf';
+import { host, type SpeechDownload, type SpeechRepo, type TranscribeJob, type TranscribeModel, type TranscribeOptions, type Transcript, type TranscriptSegment } from '../host';
 import { cleanError } from '../images';
 import { chatController, openChatRequest, streaming } from '../session';
 import { usePersistent } from '../store';
 import {
-  blocks, clock, dismissJob, fileName, FORMATS, formatTranscript, isRunning, languageName, languages, refreshTranscribe, refreshTranscripts, speakerName, useTranscripts, type Format,
+  blocks, clock, dismissJob, dismissSpeechDownload, fileName, FORMATS, formatTranscript, isDownloading, isRunning, languageName, languages, refreshTranscribe, refreshTranscripts, speakerName, useTranscripts, type Format,
 } from '../transcripts';
 
 const DEFAULTS: TranscribeOptions = { model: 'whisper', language: '', lyrics: false, speakers: null };
+type Tab = 'new' | 'models' | 'find';
+
 const COLORS = ['#a597ff', '#3ecf8e', '#f0b44c', '#5ab0f6', '#f28cb1', '#e08a5b', '#7fd6d6', '#c3d35a'];
 const colorOf = (n: number) => COLORS[n % COLORS.length];
 
 export function TranscribeView() {
   const { info, jobs, list } = useTranscripts();
   const [selected, setSelected] = usePersistent<string | null>('ollama-gui.transcript', null);
+  const [tab, setTab] = usePersistent<Tab>('ollama-gui.transcribeTab', 'new');
   const open = selected && list?.some((t) => t.id === selected) ? selected : null;
 
   if (!host()) return <main className="page"><p className="muted">Transcribing needs the desktop app.</p></main>;
@@ -27,7 +31,7 @@ export function TranscribeView() {
       <aside className="sidebar">
         <div className="sidebar-head">
           <span className="sidebar-title">Transcripts</span>
-          <button className="icon-btn" onClick={() => setSelected(null)} title="New transcript"><Plus size={16} /></button>
+          <button className="icon-btn" onClick={() => { setSelected(null); setTab('new'); }} title="New transcript"><Plus size={16} /></button>
         </div>
         <div className="conv-list">
           {list?.length === 0 && <p className="muted small pad">Your transcripts will be listed here.</p>}
@@ -44,22 +48,76 @@ export function TranscribeView() {
       </aside>
       {open
         ? <Reader key={open} id={open} onGone={() => setSelected(null)} />
-        : <New jobs={jobs} supported={info?.supported !== false} onOpen={setSelected} />}
+        : <Main tab={tab} setTab={setTab} jobs={jobs} supported={info?.supported !== false} onOpen={setSelected} />}
     </>
   );
 }
 
 // ---- a new transcript -------------------------------------------------------------------------------
 
-function New({ jobs, supported, onOpen }: { jobs: TranscribeJob[]; supported: boolean; onOpen: (id: string) => void }) {
-  const { info } = useTranscripts();
+function Main({ tab, setTab, jobs, supported, onOpen }: { tab: Tab; setTab: (t: Tab) => void; jobs: TranscribeJob[]; supported: boolean; onOpen: (id: string) => void }) {
+  const { info, downloads } = useTranscripts();
   const [stored, setStored] = usePersistent<TranscribeOptions>('ollama-gui.transcribeOptions', DEFAULTS);
+  // The model picked last may have been deleted since.
+  const offered = info?.models.filter((m) => m.installed || m.main) ?? [];
   const o = { ...DEFAULTS, ...stored };
-  const set = (patch: Partial<TranscribeOptions>) => setStored({ ...o, ...patch });
+  if (info && !offered.some((m) => m.id === o.model)) Object.assign(o, { model: DEFAULTS.model });
+  const set = (patch: Partial<TranscribeOptions>) => {
+    const next = { ...o, ...patch };
+    const langs = info?.models.find((m) => m.id === next.model)?.languages;
+    if (langs && !langs.includes(next.language)) next.language = '';
+    setStored(next);
+  };
+  const use = (model: string) => {
+    set({ model });
+    setTab('new');
+  };
+  const [over, setOver] = useState(false);
+  const files = useRef<(paths: string[]) => void>(() => {});
+  const mine = info?.models.filter((m) => m.installed).length;
+  const dropping = tab === 'new' && supported;
+
+  return (
+    <main
+      className="page"
+      onDragOver={(e) => { e.preventDefault(); setOver(dropping); }}
+      onDragLeave={(e) => e.currentTarget === e.target && setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (dropping) files.current([...e.dataTransfer.files].map((f) => host()!.transcribe.pathOf(f)).filter(Boolean));
+      }}
+    >
+      <header className="page-head">
+        <div>
+          <h1><AudioLines size={20} className="accent" /> Transcribe</h1>
+          <p className="muted">Turn recordings, videos, and songs into text, on this computer.</p>
+        </div>
+        <div className="seg seg-wide">
+          <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}><AudioLines size={13} /> Transcribe</button>
+          <button className={tab === 'models' ? 'on' : ''} onClick={() => setTab('models')}>My models{mine ? ` (${mine})` : ''}</button>
+          <button className={tab === 'find' ? 'on' : ''} onClick={() => setTab('find')}><Search size={13} /> Find models</button>
+        </div>
+      </header>
+      {!supported && <div className="banner warn">There’s no speech engine for this computer yet.</div>}
+      {downloads.length > 0 && (
+        <section className="panel">
+          <h4>Downloads</h4>
+          {downloads.map((d) => <DownloadRow key={d.id} d={d} />)}
+        </section>
+      )}
+      {tab === 'new' && <New o={o} set={set} offered={offered} over={over} files={files} jobs={jobs} supported={supported} onOpen={onOpen} />}
+      {tab === 'models' && <Models current={o.model} onUse={use} onFind={() => setTab('find')} />}
+      {tab === 'find' && <Find onUse={use} />}
+    </main>
+  );
+}
+
+function New({ o, set, offered, over, files, jobs, supported, onOpen }: { o: TranscribeOptions; set: (patch: Partial<TranscribeOptions>) => void; offered: TranscribeModel[]; over: boolean; files: { current: (paths: string[]) => void }; jobs: TranscribeJob[]; supported: boolean; onOpen: (id: string) => void }) {
+  const { info } = useTranscripts();
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [over, setOver] = useState(false);
   const [needs, setNeeds] = useState(0);
   const model = info?.models.find((m) => m.id === o.model);
   const langs = useMemo(() => languages(model?.languages), [model?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -68,7 +126,7 @@ function New({ jobs, supported, onOpen }: { jobs: TranscribeJob[]; supported: bo
 
   useEffect(() => {
     host()!.transcribe.needs(o, hasLink).then(setNeeds).catch(() => {});
-  }, [o.model, o.lyrics, o.speakers === null, hasLink, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [o.model, o.lyrics, o.speakers === null, hasLink, active, info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (sources: { file?: string; url?: string }[]) => {
     setError('');
@@ -86,27 +144,11 @@ function New({ jobs, supported, onOpen }: { jobs: TranscribeJob[]; supported: bo
   const addLink = async () => {
     if (hasLink && !busy && (await add([{ url: link.trim() }]))) setLink('');
   };
-  const addFiles = (paths: string[]) => paths.length && add(paths.map((file) => ({ file })));
+  const addFiles = (paths: string[]) => { if (paths.length) add(paths.map((file) => ({ file }))); };
+  files.current = addFiles;
 
   return (
-    <main
-      className="page"
-      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-      onDragLeave={(e) => e.currentTarget === e.target && setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        if (supported) addFiles([...e.dataTransfer.files].map((f) => host()!.transcribe.pathOf(f)).filter(Boolean));
-      }}
-    >
-      <header className="page-head">
-        <div>
-          <h1><AudioLines size={20} className="accent" /> Transcribe</h1>
-          <p className="muted">Turn recordings, videos, and songs into text, on this computer.</p>
-        </div>
-      </header>
-      {!supported && <div className="banner warn">There’s no speech engine for this computer yet.</div>}
-
+    <>
       <section className="panel">
         <h4>Options</h4>
         <div className="tr-kinds">
@@ -120,11 +162,8 @@ function New({ jobs, supported, onOpen }: { jobs: TranscribeJob[]; supported: bo
         <div className="tr-opts">
           <label className="field slim column">
             <span>Speech model</span>
-            <select className="wide-select" value={o.model} onChange={(e) => {
-              const next = info?.models.find((m) => m.id === e.target.value);
-              set({ model: e.target.value, ...(next?.languages && !next.languages.includes(o.language) ? { language: '' } : {}) });
-            }}>
-              {(info?.models ?? []).map((m) => <option key={m.id} value={m.id}>{m.label}{m.installed ? '' : ` (${formatBytes(m.size)} download)`}</option>)}
+            <select className="wide-select" value={o.model} onChange={(e) => set({ model: e.target.value })}>
+              {offered.map((m) => <option key={m.id} value={m.id}>{m.label}{m.installed ? '' : ` (${formatBytes(m.size)} download)`}</option>)}
             </select>
           </label>
           <label className="field slim column">
@@ -161,24 +200,187 @@ function New({ jobs, supported, onOpen }: { jobs: TranscribeJob[]; supported: bo
       </section>
 
       {[...jobs].reverse().map((j) => <Job key={j.id} job={j} onOpen={() => { dismissJob(j.id); onOpen(j.id); }} />)}
+    </>
+  );
+}
 
-      {info?.models.some((m) => m.installed) && (
-        <section className="panel">
-          <h4>Models on this computer</h4>
-          {info.models.filter((m) => m.installed).map((m) => (
-            <div key={m.id} className="img-model">
-              <div className="flex"><div className="strong">{m.label}</div><div className="muted small">{formatBytes(m.size)} · {m.languages ? `${m.languages.length} languages` : '99 languages'}</div></div>
-              <button className="btn danger sm" onClick={async () => {
-                if (!confirm(`Delete ${m.label}? It frees ${formatBytes(m.size)}, and downloads again if you use it.`)) return;
-                await host()!.transcribe.removeModel(m.id).catch((e) => setError(cleanError(e)));
-                refreshTranscribe();
-              }}><Trash2 size={13} /> Delete</button>
+// ---- models: downloads, the ones here, and more on Hugging Face --------------------------------------
+
+const languagesText = (l?: string[] | null) => (!l ? '99 languages' : !l.length ? 'see its page for the languages' : l.length > 4 ? `${l.length} languages` : l.map(languageName).join(', '));
+
+function DownloadRow({ d }: { d: SpeechDownload }) {
+  const others = useTranscripts().downloads.some((x) => x.id !== d.id && x.phase === 'downloading');
+  const pct = d.total ? Math.min(100, ((d.got ?? 0) / d.total) * 100) : undefined;
+  return (
+    <div className={`download ${d.phase === 'error' ? 'error' : d.phase === 'done' ? 'done' : ''}`}>
+      <div className="row gap img-dl-head">
+        <span className="strong flex">{d.label}</span>
+        <span className={`small ${d.phase === 'error' ? 'red' : 'muted'}`} role={d.phase === 'error' ? 'alert' : undefined}>
+          {d.phase === 'waiting' ? (others ? 'Waiting for the other downloads' : 'Starting…')
+            : d.phase === 'downloading' ? `${d.file && d.file !== d.label ? `${d.file} · ` : ''}${formatBytes(d.got ?? 0)}${d.total ? ` of ${formatBytes(d.total)} (${Math.floor(pct!)}%)` : ''}`
+            : d.phase === 'done' ? 'Ready'
+            : d.phase === 'cancelled' ? 'Cancelled'
+            : d.error}
+        </span>
+        {isDownloading(d)
+          ? <button className="btn sm" onClick={() => host()!.transcribe.cancelDownload(d.id)}>Cancel</button>
+          : <button className="icon-btn sm" title="Dismiss" onClick={() => dismissSpeechDownload(d.id)}><X size={13} /></button>}
+      </div>
+      {isDownloading(d) && <div className={`progress ${d.phase === 'downloading' && pct === undefined ? 'busy' : ''}`}><div style={{ width: `${d.phase === 'waiting' ? 0 : pct ?? 100}%` }} /></div>}
+    </div>
+  );
+}
+
+/** Download, or what it's doing instead. */
+function DownloadButton({ id, repo, onError, label = 'Download' }: { id: string; repo?: string; onError: (e: string) => void; label?: string }) {
+  const busy = isDownloading(useTranscripts().downloads.find((d) => d.id === id));
+  return (
+    <button className={`btn sm ${label === 'Download' ? 'primary' : ''}`} disabled={busy} onClick={() => { onError(''); host()!.transcribe.download({ id, repo }).catch((e) => onError(cleanError(e))); }}>
+      {busy ? <Loader2 size={13} className="spin" /> : <Download size={13} />} {busy ? 'Downloading' : label}
+    </button>
+  );
+}
+
+function Models({ current, onUse, onFind }: { current: string; onUse: (id: string) => void; onFind: () => void }) {
+  const { info } = useTranscripts();
+  const [error, setError] = useState('');
+  if (!info) return null;
+  const mine = info.models.filter((m) => m.installed);
+  const remove = async (id: string, label: string, size: number) => {
+    if (!confirm(`Delete ${label}? It frees ${formatBytes(size)}. You can download it again later.`)) return;
+    setError('');
+    await host()!.transcribe.removeModel(id).catch((e) => setError(cleanError(e)));
+    refreshTranscribe();
+  };
+  return (
+    <>
+      {error && <p className="red small" role="alert">{error}</p>}
+      <section className="panel">
+        <h4>Speech models</h4>
+        {!mine.length && <p className="muted small">None yet. Your first transcription downloads the one you pick, or get one in <button className="link-btn" onClick={onFind}>Find models</button>.</p>}
+        {mine.map((m) => (
+          <div key={m.id} className="img-model">
+            <div className="flex">
+              <div className="strong">{m.label}</div>
+              <div className="muted small">{formatBytes(m.size)} · {languagesText(m.languages)} · {m.repo}</div>
+            </div>
+            {m.id === current ? <span className="muted small tr-using"><Check size={13} /> In use</span> : <button className="btn sm" onClick={() => onUse(m.id)}>Use it</button>}
+            <button className="btn danger sm" onClick={() => remove(m.id, m.label, m.size)}><Trash2 size={13} /> Delete</button>
+          </div>
+        ))}
+      </section>
+      <section className="panel">
+        <h4>Extras</h4>
+        <p className="muted small">Each one downloads by itself the first time an option needs it. Get them now to work without internet later.</p>
+        {info.helpers.map((h) => (
+          <div key={h.id} className="img-model">
+            <div className="flex">
+              <div className="strong">{h.label}</div>
+              <div className="muted small">{h.installed ? '' : 'About '}{formatBytes(h.size)}{h.version && ` · version ${h.version}`} · {h.note}</div>
+            </div>
+            {!h.installed && <DownloadButton id={h.id} onError={setError} />}
+            {h.installed && h.id === 'link' && <DownloadButton id={h.id} onError={setError} label="Update" />}
+            {h.installed && <button className="btn danger sm" onClick={() => remove(h.id, h.label, h.size)}><Trash2 size={13} /> Delete</button>}
+          </div>
+        ))}
+        <div className="row gap img-foot">
+          <span className="muted small flex">Speech engine: sherpa-onnx {info.engine ?? '(not installed yet)'}. {formatBytes(info.disk)} on disk in all, shared by every profile.</span>
+          <button className="btn sm" onClick={() => host()!.transcribe.openModels()}><FolderOpen size={13} /> Open folder</button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Find({ onUse }: { onUse: (id: string) => void }) {
+  const { info } = useTranscripts();
+  const [query, setQuery] = useState('whisper');
+  const [results, setResults] = useState<HfModel[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const latest = useRef(0);
+
+  const search = async () => {
+    const mine = ++latest.current;
+    setBusy(true);
+    setError('');
+    try {
+      const found = await searchSpeechModels(query, languages());
+      if (mine === latest.current) setResults(found);
+    } catch (e) {
+      if (mine === latest.current) setError(cleanError(e));
+    } finally {
+      if (mine === latest.current) setBusy(false);
+    }
+  };
+  useEffect(() => {
+    search();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      <section className="panel">
+        <h4>Suggested</h4>
+        {info?.models.filter((m) => m.suggested).map((m) => (
+          <div key={m.id} className="img-model">
+            <div className="flex"><div className="strong">{m.label}</div><div className="muted small">{formatBytes(m.size)} · {m.note}</div></div>
+            {m.installed ? <button className="btn sm" onClick={() => onUse(m.id)}>Use it</button> : <DownloadButton id={m.id} onError={setError} />}
+          </div>
+        ))}
+      </section>
+      <section className="panel">
+        <h4>On Hugging Face</h4>
+        <div className="row gap">
+          <input className="text" value={query} aria-label="Search speech models" placeholder="Search speech models: whisper, parakeet, german…" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} />
+          <button className="btn" onClick={search} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Search</button>
+        </div>
+        <p className="muted small img-find-opts">Whisper and NeMo (Parakeet, FastConformer) models converted for sherpa-onnx, including versions tuned for one language. Most are made by the community, and quality varies.</p>
+        {error && <p className="red small" role="alert">{error}</p>}
+        {results && !results.length && !busy && <p className="muted small">Nothing Penumbra can run. Try a language’s name in English, or “whisper”.</p>}
+        <div className="img-results">
+          {results?.map((r) => <Result key={r.id} model={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onUse={onUse} />)}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Result({ model, open, onToggle, onUse }: { model: HfModel; open: boolean; onToggle: () => void; onUse: (id: string) => void }) {
+  const { info } = useTranscripts();
+  const [repo, setRepo] = useState<SpeechRepo | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open || repo) return;
+    setError('');
+    host()!.transcribe.inspect(model.id).then(setRepo).catch((e) => setError(cleanError(e)));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`img-result ${open ? 'open' : ''}`}>
+      <button className="img-result-head" onClick={onToggle} aria-expanded={open}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span className="strong flex">{model.id}</span>
+        {(model.downloads > 0 || model.likes > 0) && <span className="muted small">{model.downloads > 0 && <><Download size={11} /> {compact(model.downloads)} · </>}♥ {compact(model.likes)}</span>}
+      </button>
+      {open && (
+        <div className="img-files">
+          {error && <p className="red small" role="alert">{error}</p>}
+          {!repo && !error && <p className="muted small"><Loader2 size={12} className="spin" /> Looking at the model…</p>}
+          {repo && (repo.kind
+            ? <p className="muted small">{repo.kind === 'whisper' ? 'Whisper' : 'NeMo'} model · {languagesText(repo.languages)} · <a href={`https://huggingface.co/${model.id}`} target="_blank" rel="noreferrer">its page</a>{info?.engine ? '' : '. The first model also downloads the speech engine (about 90 MB)'}</p>
+            : <p className="amber small">{repo.reason}</p>)}
+          {repo?.variants.map((v) => (
+            <div key={v.id} className="img-file">
+              <span className="small flex"><span className="mono">{v.name}</span> <span className="muted">{v.compact ? 'compact, recommended' : 'full precision: larger and slower'}</span></span>
+              <span className="muted small">{formatBytes(v.size)}</span>
+              {info?.models.some((m) => m.id === v.id && m.installed)
+                ? <button className="btn sm" onClick={() => onUse(v.id)}>Use it</button>
+                : <DownloadButton id={v.id} repo={model.id} onError={setError} />}
             </div>
           ))}
-          <p className="muted small tr-note">{formatBytes(info.disk)} in all, with the speech engine and its tools. Powered by sherpa-onnx, yt-dlp, and ffmpeg.</p>
-        </section>
+        </div>
       )}
-    </main>
+    </div>
   );
 }
 

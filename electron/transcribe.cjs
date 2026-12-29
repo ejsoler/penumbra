@@ -12,9 +12,9 @@ const path = require('path');
 const { Readable } = require('stream');
 const zlib = require('zlib');
 const { fetchFile, get, hfInfo, hfUrl, imagesStore } = require('./images.cjs');
+const { addModel, allModels, base, forgetModel, hf, inspect, isInstalled, modelDir, modelFile, modelOf, MODELS, sizeOf } = require('./speech-models.cjs');
 const { isLocalName, resolvesToPrivate } = require('./netsafe.cjs');
 
-const base = () => path.join(app.getPath('userData'), 'transcribe');
 const isWin = process.platform === 'win32';
 
 // ---- what gets downloaded ---------------------------------------------------------------------------
@@ -52,32 +52,6 @@ const FFMPEG_FILES = {
 };
 const YTDLP_FILE = { 'darwin-arm64': 'yt-dlp_macos', 'darwin-x64': 'yt-dlp_macos', 'linux-arm64': 'yt-dlp_linux_aarch64', 'linux-x64': 'yt-dlp_linux', 'win-arm64': 'yt-dlp_arm64.exe', 'win-x64': 'yt-dlp.exe' }[PLATFORM];
 
-const HF_USER = 'csukuangfj'; // sherpa-onnx's author, who publishes the converted models
-const hf = (repo, file, size, as) => ({ repo: `${HF_USER}/${repo}`, file, size, as: as ?? file });
-const MODELS = {
-  whisper: {
-    label: 'Whisper Turbo',
-    note: '99 languages. The best choice for music, noise, and most languages.',
-    kind: 'whisper',
-    files: {
-      encoder: hf('sherpa-onnx-whisper-turbo', 'turbo-encoder.int8.onnx', 674716297),
-      decoder: hf('sherpa-onnx-whisper-turbo', 'turbo-decoder.int8.onnx', 361080764),
-      tokens: hf('sherpa-onnx-whisper-turbo', 'turbo-tokens.txt', 816730),
-    },
-  },
-  parakeet: {
-    label: 'Parakeet V3',
-    note: '25 European languages. About ten times faster, with exact times for every sentence.',
-    kind: 'parakeet',
-    languages: ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'es', 'sv', 'uk'],
-    files: {
-      encoder: hf('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', 'encoder.int8.onnx', 653312901),
-      decoder: hf('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', 'decoder.int8.onnx', 11845274),
-      joiner: hf('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', 'joiner.int8.onnx', 6355277),
-      tokens: hf('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', 'tokens.txt', 93939),
-    },
-  },
-};
 const EXTRAS = {
   vad: hf('vad', 'silero_vad_v5.onnx', 2313101),
   segmentation: hf('sherpa-onnx-pyannote-segmentation-3-0', 'model.onnx', 5992913, 'speaker-segmentation.onnx'),
@@ -93,7 +67,6 @@ const nodeExe = () => path.join(base(), 'tools', `node-${NODE}`, isWin ? 'node.e
 const ffmpegExe = () => path.join(base(), 'tools', 'ffmpeg-6.1.1', isWin ? 'ffmpeg.exe' : 'ffmpeg');
 const ytdlpExe = () => path.join(base(), 'tools', isWin ? 'yt-dlp.exe' : 'yt-dlp');
 const ytdlpMeta = () => path.join(base(), 'tools', 'yt-dlp.json');
-const modelFile = (model, f) => path.join(base(), 'models', model, f.as);
 const extraFile = (f) => path.join(base(), 'models', 'shared', f.as);
 
 /** The regular files in a .tar.gz, as [path, contents]. */
@@ -125,7 +98,7 @@ const readJson = (p, fallback) => {
 };
 
 /** Everything a job needs that isn't here yet: { label, size, install(onBytes, signal) }. */
-function missingFor({ model, speakers, lyrics, link }) {
+function missingFor({ model, speakers, lyrics, link }, m = modelOf(model)) {
   const dl = (name) => path.join(base(), 'downloads', name);
   const list = [];
   const program = (label, exe, url, sha256, size, place) => {
@@ -162,21 +135,20 @@ function missingFor({ model, speakers, lyrics, link }) {
   program('Audio reader (ffmpeg)', ffmpegExe(), `https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/${ffName}`, ffSha, ffSize, (file) => placeProgram(ffmpegExe(), zlib.gunzipSync(fs.readFileSync(file))));
   if (link && !fs.existsSync(ytdlpExe())) list.push({ label: 'Video link reader (yt-dlp)', size: 40e6, install: (onBytes, signal) => installYtdlp(onBytes, signal) });
 
-  const file = (label, dest, f) => {
+  const file = (label, dest, f, helper) => {
     if (fs.existsSync(dest)) return;
-    list.push({ label, size: f.size, install: async (onBytes, signal) => {
+    list.push({ label, helper, size: f.size, install: async (onBytes, signal) => {
       const info = f.url ? { size: f.size, sha256: f.sha256 } : await hfInfo(f.repo, f.file);
       await fetchFile({ url: f.url ?? hfUrl(f.repo, f.file), dest, ...info, signal, onBytes });
     } });
   };
-  const m = MODELS[model];
-  for (const f of Object.values(m.files)) file(m.label, modelFile(model, f), f);
+  for (const f of Object.values(m?.files ?? {})) file(m.label, modelFile(model, f), f);
   if (speakers === null && !lyrics) file('Speech detector', extraFile(EXTRAS.vad), EXTRAS.vad);
   if (speakers !== null) {
-    file('Speaker models', extraFile(EXTRAS.segmentation), EXTRAS.segmentation);
-    file('Speaker models', extraFile(EXTRAS.embedding), EXTRAS.embedding);
+    file('Speaker models', extraFile(EXTRAS.segmentation), EXTRAS.segmentation, true);
+    file('Speaker models', extraFile(EXTRAS.embedding), EXTRAS.embedding, true);
   }
-  if (lyrics) file('Vocal isolation', extraFile(EXTRAS.vocals), EXTRAS.vocals);
+  if (lyrics) file('Vocal isolation', extraFile(EXTRAS.vocals), EXTRAS.vocals, true);
   return list;
 }
 
@@ -195,6 +167,112 @@ async function installYtdlp(onBytes, signal) {
   fs.rmSync(tmp, { force: true });
   fs.writeFileSync(ytdlpMeta(), JSON.stringify({ version: release.tag_name, installedAt: Date.now() }));
   return true;
+}
+
+// ---- downloading and removing models --------------------------------------------------------------------
+// Downloads happen one at a time, whether My models or a transcription asked for them, so two never write the
+// same file.
+
+let line = Promise.resolve();
+async function oneAtATime(signal, fn) {
+  const before = line;
+  let release;
+  line = new Promise((r) => { release = r; });
+  try {
+    await new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(new Error('Stopped'));
+      signal.addEventListener('abort', () => reject(new Error('Stopped')), { once: true });
+      before.then(resolve);
+    });
+  } catch (e) {
+    before.then(release);
+    throw e;
+  }
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
+/** Gets everything in a `missingFor` list, reporting one total for all of it. */
+async function installAll(missing, onProgress, signal) {
+  const total = missing.reduce((n, f) => n + f.size, 0);
+  let before = 0;
+  for (const f of missing) {
+    await f.install((got) => onProgress({ file: f.label, got: Math.min(total, before + Math.min(got, f.size)), total }), signal);
+    if (signal.aborted) throw new Error('Stopped');
+    before += f.size;
+  }
+}
+
+/** Optional parts, as My models lists them. */
+const HELPERS = {
+  vocals: { label: 'Vocal isolation', note: 'Takes the music and noise out, for song lyrics and noisy recordings.', options: { speakers: null, lyrics: true }, files: ['vocals'] },
+  speakers: { label: 'Speaker separation', note: 'Tells who speaks when.', options: { speakers: 0, lyrics: false }, files: ['segmentation', 'embedding'] },
+  link: { label: 'Video link reader (yt-dlp)', note: 'Gets the sound of YouTube and other links. If links stop working, update it.' },
+};
+const helperInstalled = (id) => (id === 'link' ? fs.existsSync(ytdlpExe()) : HELPERS[id].files.every((f) => fs.existsSync(extraFile(EXTRAS[f]))));
+const helperSize = (id) => (id === 'link' ? (fs.existsSync(ytdlpExe()) ? fs.statSync(ytdlpExe()).size : 40e6) : HELPERS[id].files.reduce((n, f) => n + EXTRAS[f].size, 0));
+
+const downloads = new Map(); // id → { ac, state }
+const tellAll = (channel, data) => BrowserWindow.getAllWindows().forEach((w) => !w.isDestroyed() && w.webContents.send(channel, data));
+
+/** Downloads a model (with the engine, the first time) or a helper. Progress goes to every window. */
+async function download({ id, repo }) {
+  id = String(id ?? '');
+  let model;
+  const helper = Object.hasOwn(HELPERS, id) ? HELPERS[id] : null;
+  if (!supported()) throw new Error("There's no speech engine for this computer yet.");
+  if (!helper) {
+    // From Hugging Face, only what looking at the repo finds: the app never names files itself.
+    model = repo ? (await inspect(repo)).variants.find((v) => v.id === id)?.model : modelOf(id);
+    if (Object.hasOwn(MODELS, id)) model = MODELS[id];
+    if (!model) throw new Error("That model isn't there anymore.");
+  }
+  if (downloads.has(id)) return;
+  const d = { ac: new AbortController(), cancelled: false, state: { id, label: helper?.label ?? model.label, phase: 'waiting' } };
+  downloads.set(id, d);
+  const send = (patch) => tellAll('transcribe:download', Object.assign(d.state, patch));
+  send({});
+  (async () => {
+    try {
+      await oneAtATime(d.ac.signal, async () => {
+        if (id === 'link') await installYtdlp((got) => send({ phase: 'downloading', file: undefined, got }), d.ac.signal);
+        else {
+          const missing = helper
+            ? missingFor({ ...helper.options, link: false }, null).filter((f) => f.helper)
+            : missingFor({ model: id, speakers: null, lyrics: false, link: false }, model);
+          await installAll(missing, (p) => send({ phase: 'downloading', ...p }), d.ac.signal);
+          if (model) addModel(id, model);
+        }
+      });
+      downloads.delete(id);
+      send({ phase: 'done' });
+    } catch (e) {
+      const stopped = d.ac.signal.aborted;
+      // A cancelled model leaves nothing behind; after a dropped connection, trying again picks up where it was.
+      if (d.cancelled && model && !isInstalled(id, model)) fs.rmSync(modelDir(id), { recursive: true, force: true });
+      downloads.delete(id);
+      send({ phase: stopped ? 'cancelled' : 'error', error: stopped ? undefined : String(e?.message ?? e) });
+    }
+  })();
+}
+
+/** Deletes a model or a helper, unless something is using it. */
+function removeModel(id) {
+  id = String(id);
+  const helper = Object.hasOwn(HELPERS, id) ? id : null;
+  if (!helper && !modelOf(id)) return;
+  if (downloads.has(id)) throw new Error('It’s still downloading. Cancel that first.');
+  const uses = ({ options: o }) => (helper === 'vocals' ? o.lyrics : helper === 'speakers' ? o.speakers !== null : helper === 'link' ? o.link : o.model === id);
+  if (jobs.some((j) => !j.ac.signal.aborted && uses(j))) throw new Error('A transcription is using it. Wait for it to finish, or stop it.');
+  if (helper === 'link') for (const p of [ytdlpExe(), ytdlpMeta()]) fs.rmSync(p, { force: true });
+  else if (helper) for (const f of HELPERS[helper].files) fs.rmSync(extraFile(EXTRAS[f]), { force: true });
+  else {
+    fs.rmSync(modelDir(id), { recursive: true, force: true });
+    forgetModel(id);
+  }
 }
 
 // ---- transcripts --------------------------------------------------------------------------------------
@@ -352,7 +430,7 @@ async function fetchLink(job, url, dir, retried = false) {
   if (code === 0 && got.file && path.dirname(path.resolve(got.file)) === path.resolve(dir) && fs.existsSync(got.file)) return got;
   if (code === 0) throw new Error('This is a live stream. Transcribe it once it has ended.');
   // Sites change often, and a newer yt-dlp is usually the fix.
-  if (!retried && (await installYtdlp((n) => update(job, { phase: 'installing', file: 'Video link reader (yt-dlp)', got: n, total: undefined }), job.ac.signal).catch(() => false))) return fetchLink(job, url, dir, true);
+  if (!retried && (await oneAtATime(job.ac.signal, () => installYtdlp((n) => update(job, { phase: 'installing', file: 'Video link reader (yt-dlp)', got: n, total: undefined }), job.ac.signal)).catch(() => false))) return fetchLink(job, url, dir, true);
   throw new Error(linkError(log));
 }
 
@@ -372,13 +450,9 @@ async function run(job) {
   const save = (extra = {}) => writeTranscript(dir, { ...transcript, title: job.title, segments: job.segments, ...extra });
   try {
     // Downloads, with one bar for all of them.
-    const missing = missingFor(options);
-    const total = missing.reduce((n, f) => n + f.size, 0);
-    let before = 0;
-    for (const f of missing) {
-      await f.install((got) => update(job, { phase: 'installing', file: f.label, got: Math.min(total, before + Math.min(got, f.size)), total }), job.ac.signal);
-      if (job.ac.signal.aborted) throw new Error('Stopped');
-      before += f.size;
+    if (missingFor(options).length) {
+      if (downloads.size) update(job, { phase: 'waiting' });
+      await oneAtATime(job.ac.signal, () => installAll(missingFor(options), (p) => update(job, { phase: 'installing', ...p }), job.ac.signal));
     }
 
     let input = job.source.path;
@@ -389,7 +463,7 @@ async function run(job) {
     }
 
     fs.mkdirSync(dir, { recursive: true });
-    const m = MODELS[options.model];
+    const m = modelOf(options.model);
     const child = start(job, nodeExe(), [workerPath()], { cwd: base(), stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.on('error', () => {}); // the worker stopped before reading; its exit says why
     child.stdin.end(JSON.stringify({
@@ -457,9 +531,11 @@ async function next() {
   }
 }
 
+/** The model asked for, if it's here or one Penumbra gets by itself; else Whisper. */
+const usable = (id) => (modelOf(id) && (MODELS[id]?.main || isInstalled(id, modelOf(id))) ? id : 'whisper');
 const cleanOptions = (o = {}, link) => ({
-  model: MODELS[o.model] ? o.model : 'whisper',
-  language: /^[a-z]{2,3}$/.test(o.language ?? '') ? o.language : '',
+  model: usable(o.model),
+  language: /^[a-z]{2,3}$/.test(o.language ?? '') && (modelOf(usable(o.model)).languages ?? [o.language]).includes(o.language) ? o.language : '',
   lyrics: !!o.lyrics,
   speakers: o.speakers === null || o.speakers === undefined ? null : Math.max(0, Math.min(20, Math.round(Number(o.speakers) || 0))),
   link: !!link,
@@ -490,7 +566,7 @@ const size = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: tru
 function registerTranscribe() {
   // Leftovers of a job cut short by quitting.
   fs.rmSync(path.join(base(), 'tmp'), { recursive: true, force: true });
-  app.on('before-quit', () => jobs.forEach((j) => j.ac.abort()));
+  app.on('before-quit', () => [...jobs, ...downloads.values()].forEach((j) => j.ac.abort()));
   const handle = (channel, fn) =>
     ipcMain.handle(channel, (e, ...args) => {
       if (e.senderFrame !== e.sender.mainFrame) throw new Error('Not allowed');
@@ -500,7 +576,10 @@ function registerTranscribe() {
     serveAudio(e.sender);
     return {
       supported: supported(),
-      models: Object.entries(MODELS).map(([id, m]) => ({ id, label: m.label, note: m.note, languages: m.languages, size: Object.values(m.files).reduce((n, f) => n + f.size, 0), installed: Object.values(m.files).every((f) => fs.existsSync(modelFile(id, f))) })),
+      models: Object.entries(allModels()).map(([id, m]) => ({ id, label: m.label, note: m.note, languages: m.languages, repo: m.repo, main: !!m.main, suggested: Object.hasOwn(MODELS, id), size: sizeOf(m), installed: isInstalled(id, m) })),
+      helpers: Object.entries(HELPERS).map(([id, h]) => ({ id, label: h.label, note: h.note, size: helperSize(id), installed: helperInstalled(id), version: id === 'link' ? readJson(ytdlpMeta(), {}).version : undefined })),
+      engine: fs.existsSync(engineNative()) ? ENGINE : null,
+      downloads: [...downloads.values()].map((d) => d.state),
       jobs: jobs.filter((j) => j.sender === e.sender && !j.ac.signal.aborted).map(publicJob),
       disk: size(base()),
     };
@@ -545,10 +624,23 @@ function registerTranscribe() {
     if (!okId(id)) throw new Error('Not a transcript');
     for (const p of [jsonOf(dir, id), audioOf(dir, id)]) if (fs.existsSync(p)) await shell.trashItem(p);
   });
-  handle('transcribe:removeModel', (_e, id) => {
-    if (!MODELS[id]) return;
-    if (running) throw new Error('Wait for the transcription to finish first.');
-    fs.rmSync(path.join(base(), 'models', id), { recursive: true, force: true });
+  handle('transcribe:inspect', async (_e, repo) => {
+    const { variants, ...r } = await inspect(repo);
+    return { ...r, variants: variants.map(({ model: _, ...v }) => v) };
+  });
+  handle('transcribe:download', (_e, req) => download(req ?? {}));
+  handle('transcribe:cancel', (_e, id) => {
+    const d = downloads.get(String(id));
+    if (d) {
+      d.cancelled = true;
+      d.ac.abort();
+    }
+  });
+  handle('transcribe:removeModel', (_e, id) => removeModel(id));
+  handle('transcribe:openModels', () => {
+    const dir = path.join(base(), 'models');
+    fs.mkdirSync(dir, { recursive: true });
+    return shell.openPath(dir);
   });
 }
 

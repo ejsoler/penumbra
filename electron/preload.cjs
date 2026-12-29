@@ -133,6 +133,15 @@ contextBridge.exposeInMainWorld('penumbraHost', {
     update: (id, patch) => ipcRenderer.invoke('transcribe:update', id, patch),
     remove: (id) => ipcRenderer.invoke('transcribe:remove', id),
     removeModel: (id) => ipcRenderer.invoke('transcribe:removeModel', id),
+    inspect: (repo) => ipcRenderer.invoke('transcribe:inspect', repo),
+    download: (req) => ipcRenderer.invoke('transcribe:download', req),
+    cancelDownload: (id) => ipcRenderer.invoke('transcribe:cancel', id),
+    openModels: () => ipcRenderer.invoke('transcribe:openModels'),
+    onDownload: (cb) => {
+      const l = (_e, p) => cb(p);
+      ipcRenderer.on('transcribe:download', l);
+      return () => ipcRenderer.removeListener('transcribe:download', l);
+    },
     onEvent: (cb) => {
       const l = (_e, p) => cb(p);
       ipcRenderer.on('transcribe:event', l);

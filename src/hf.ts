@@ -38,6 +38,35 @@ export async function searchModels(query: string, sort: HfSort = 'trendingScore'
   return res.json();
 }
 
+/**
+ * Speech models converted for sherpa-onnx, which is what the Transcribe tab runs. Nothing on Hugging Face marks
+ * them, so this goes by the files in each repo; the main process checks the model itself when one is opened.
+ */
+export async function searchSpeechModels(query: string, languages: { code: string; name: string }[] = []): Promise<HfModel[]> {
+  const q = query.trim().replace(/^https?:\/\/huggingface\.co\//, '');
+  type Found = HfModel & { siblings?: { rfilename: string }[] };
+  const find = async (search: string, extra: Record<string, string> = {}): Promise<Found[]> => {
+    const res = await fetch(`${HUB}/api/models?${new URLSearchParams({ search, ...extra, full: 'true', sort: 'downloads', direction: '-1', limit: '100' })}`);
+    if (!res.ok) throw new Error(`Hugging Face search failed (${res.status})`);
+    return res.json();
+  };
+  const searches = [...new Set([/sherpa/i.test(q) ? q : `${q} sherpa`.trim(), q || 'sherpa'])].map((x) => find(x));
+  // A language's name also finds models that only carry its code, as a tag or in their name.
+  const code = languages.find((l) => l.name.toLowerCase() === q.toLowerCase())?.code;
+  if (code) {
+    searches.push(find('sherpa', { filter: code }));
+    searches.push(find(`${code} sherpa`).then((l) => l.filter((m) => m.id.toLowerCase().split(/[-_./]/).includes(code))));
+  }
+  const found = (await Promise.all(searches)).flat();
+  const runs = (files: string[]) => files.some((f) => {
+    const m = /^(?:(.+)-)?encoder(?:\.int8)?\.onnx$/.exec(f);
+    return !!m && (files.includes('tokens.txt') || files.includes(`${m[1]}-tokens.txt`));
+  });
+  return [...new Map(found.map((m) => [m.id, m])).values()]
+    .filter((m) => runs((m.siblings ?? []).map((s) => s.rfilename)) && !/streaming|zipformer|canary|cohere|fire-?red/i.test(m.id))
+    .sort((a, b) => b.downloads - a.downloads || b.likes - a.likes);
+}
+
 const QUANT_RE = /(?:^|[-_.])((?:UD-)?(?:IQ\d_[A-Z]+|I?Q\d_K(?:_[A-Z]+)?|Q\d_\d|TQ\d_\d|MXFP4(?:_MOE)?|BF16|F16|F32))(?=[-_.]|$)/i;
 const SPLIT_RE = /-\d{5}-of-\d{5}\.gguf$/i;
 

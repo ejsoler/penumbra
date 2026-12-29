@@ -1,14 +1,15 @@
 // Transcripts: jobs under way, the finished ones, and turning them into text and subtitle files.
 // The work happens in the main process (electron/transcribe.cjs); this keeps the app's view of it.
 import { useSyncExternalStore } from 'react';
-import { host, type TranscribeJob, type TranscribeState, type Transcript, type TranscriptRow, type TranscriptSegment } from './host';
+import { host, type SpeechDownload, type TranscribeJob, type TranscribeState, type Transcript, type TranscriptRow, type TranscriptSegment } from './host';
 
 interface State {
   info: TranscribeState | null;
   jobs: TranscribeJob[];
   list: TranscriptRow[] | null;
+  downloads: SpeechDownload[];
 }
-let state: State = { info: null, jobs: [], list: null };
+let state: State = { info: null, jobs: [], list: null, downloads: [] };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -45,11 +46,17 @@ export async function startTranscripts() {
       refreshTranscribe();
     }
   });
+  h.transcribe.onDownload((d) => {
+    set({ downloads: state.downloads.some((x) => x.id === d.id) ? state.downloads.map((x) => (x.id === d.id ? d : x)) : [...state.downloads, d] });
+    if (d.phase === 'done' || d.phase === 'cancelled') refreshTranscribe();
+  });
   const info = await h.transcribe.state().catch(() => null);
-  if (info) set({ info, jobs: [...info.jobs, ...state.jobs.filter((j) => !info.jobs.some((x) => x.id === j.id))] });
+  if (info) set({ info, downloads: info.downloads, jobs: [...info.jobs, ...state.jobs.filter((j) => !info.jobs.some((x) => x.id === j.id))] });
   refreshTranscripts();
 }
 
+export const isDownloading = (d?: SpeechDownload) => d?.phase === 'waiting' || d?.phase === 'downloading';
+export const dismissSpeechDownload = (id: string) => set({ downloads: state.downloads.filter((d) => d.id !== id) });
 export const dismissJob = (id: string) => set({ jobs: state.jobs.filter((j) => j.id !== id) });
 
 // ---- languages --------------------------------------------------------------------------------------

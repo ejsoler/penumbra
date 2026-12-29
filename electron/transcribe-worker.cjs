@@ -196,6 +196,7 @@ const PHANTOM = /^\W*((thanks|thank you)( so much)? for watching|(please )?subsc
 /** The text without markers for music, or phrases stuck on repeat. */
 function tidy(text) {
   let t = String(text ?? '').replace(/[♪♫🎵🎶]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/(?<=\p{L}|\p{N}) (?=[.,](?:\s|$))/gu, ''); // some models put "word ."
   t = t.replace(/(\p{L})\$(?=\d)/gu, '$1 $');
   // "the the the the …": a decoder loop, never real speech past eight times in a row.
   t = t.replace(/(\b[\p{L}'’]+(?:[ ,.]+[\p{L}'’]+){0,5}[ ,.!?]+)\1{8,}/giu, '$1$1$1');

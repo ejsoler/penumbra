@@ -83,6 +83,7 @@
       "electron/demo.cjs",
       "electron/images.cjs",
       "electron/transcribe.cjs",
+      "electron/speech-models.cjs",
       "electron/transcribe-worker.cjs",
       "electron/profiles.cjs",
       "electron/backup.cjs",

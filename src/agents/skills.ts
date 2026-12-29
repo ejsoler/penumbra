@@ -72,12 +72,23 @@ Step-by-step instructions the model follows when it uses this skill.
 - Output: …
 `;
 
-/** The short list the model always sees. */
-export function skillsPrompt(list: SkillInfo[]): string {
+/** Words almost any English text has, and that Spanish, French, Portuguese, and the like don't. */
+const ENGLISH = /\b(the|and|with|of|this|that|what|how|please|write|make|for|is|are|you|when|use|user)\b/i;
+/** A request in another language can't share words with an English description, so they aren't compared. */
+export const otherLanguage = (request: string, description: string) => ENGLISH.test(description) !== ENGLISH.test(request);
+
+/** The short list the model always sees. `chosen`: the user picked these skills for this agent. */
+export function skillsPrompt(list: SkillInfo[], chosen = false): string {
   if (!list.length) return '';
+  if (chosen) {
+    return `# Skills
+These skills were chosen for you: packaged instructions for your kind of work. When a request is the kind of task a skill's description names, in any language, call load_skill first and follow what it returns. For anything else, answer without them.
+
+${list.map((s) => `- ${s.name}: ${s.description || '(no description)'}`).join('\n')}`;
+  }
   return `# Skills
 You have skills: packaged instructions for specific kinds of tasks. Most requests don't need any skill.
-Call load_skill only when the user's request is clearly the kind of task a skill's description names, then follow what it returns. If you're unsure whether a skill applies, don't load it. Never load a skill to see what it contains, and never load one for a different kind of task (an email is not a memo, a widget is not a poem).
+Call load_skill only when the user's request is clearly the kind of task a skill's description names, then follow what it returns. Compare what they mean, not the language: a skill described in English also applies when the user asks for the same thing in Spanish or any other language. If you're unsure whether a skill applies, don't load it. Never load a skill to see what it contains, and never load one for a different kind of task (an email is not a memo, a widget is not a poem).
 
 ${list.map((s) => `- ${s.name}: ${s.description || '(no description)'}`).join('\n')}`;
 }
@@ -88,10 +99,10 @@ const findSkill = (list: SkillInfo[], name: unknown) => {
 };
 
 /** load_skill and read_skill_file, limited to the given skills. */
-export function skillTools(list: SkillInfo[]): Tool[] {
+export function skillTools(list: SkillInfo[], chosen = false): Tool[] {
   if (!list.length) return [];
   const names = list.map((s) => s.name);
-  return [
+  const tools: Tool[] = [
     {
       name: 'load_skill',
       label: 'Load skill',
@@ -112,8 +123,9 @@ export function skillTools(list: SkillInfo[]): Tool[] {
         const quote = String(a.matching_words ?? '').trim().toLowerCase();
         const request = ctx.request?.toLowerCase() ?? '';
         const words = quote.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !COMMON.has(w));
+        const foreign = otherLanguage(request, skill.description);
         const about = `${skill.name} ${skill.description}`.toLowerCase();
-        const fits = words.some((w) => (!request || request.includes(w)) && about.includes(w.replace(/s$/, '')));
+        const fits = chosen || words.some((w) => (!request || request.includes(w)) && (foreign || about.includes(w.replace(/s$/, ''))));
         if (!fits) {
           throw new Declined(`Not loaded: the request doesn't match what ${skill.name} is for ("${skill.description}"). Do the task without it, and don't try to load it again.`);
         }
@@ -146,4 +158,6 @@ export function skillTools(list: SkillInfo[]): Tool[] {
       },
     },
   ];
+  // Models like to guess at files, so the second tool is only there when a skill has some.
+  return list.some((s) => s.files.length) ? tools : tools.slice(0, 1);
 }

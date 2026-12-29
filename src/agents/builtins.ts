@@ -10,10 +10,11 @@ import { hasMcpTools, mcpTools } from '../mcp';
 import { getTerminalApproval, isDangerous } from '../terminalSafety';
 
 /** Tool groups an agent or chat can be given. */
-export type ToolGroup = 'skills' | 'web' | 'files' | 'write' | 'terminal' | 'images' | 'mcp';
+export type ToolGroup = 'skills' | 'agents' | 'web' | 'files' | 'write' | 'terminal' | 'images' | 'mcp';
 
 export const TOOL_GROUPS: { id: ToolGroup; label: string; description: string; needsFolder?: boolean; risky?: boolean }[] = [
   { id: 'skills', label: 'Skills', description: 'Load skills when a task matches them' },
+  { id: 'agents', label: 'Other agents', description: 'Ask your other agents for help. Each one works with its own model, skills, and tools' },
   { id: 'web', label: 'Web', description: 'Search the web and read pages. Sites outside the approved list ask you first' },
   { id: 'files', label: 'Read files', description: "List and read files in the chat's folder", needsFolder: true },
   { id: 'write', label: 'Write files', description: "Create and change files in the chat's folder. Replaced files go to the Trash", needsFolder: true },

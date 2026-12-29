@@ -1,5 +1,6 @@
 // A tool an agent (or a chat) can call through Ollama's tool calling.
 import type { ToolDefinition } from '../api';
+import type { Step } from './engine';
 
 export type ToolArgs = Record<string, unknown>;
 
@@ -27,6 +28,8 @@ export interface ToolContext {
   request?: string;
   /** Asks the user to allow an action. Resolves false if they decline or the run is stopped. */
   approve: (req: ApprovalRequest) => Promise<Approval>;
+  /** Updates this call's entry in the timeline while it runs (what another agent is doing). */
+  progress?: (patch: { steps?: Step[]; text?: string }) => void;
   /** Shows an image a tool made in the reply. */
   onImage?: (img: GeneratedRef) => void;
 }

@@ -7,9 +7,10 @@ import {
 import { NEW_SKILL, refreshSkills, setSkillEnabled, useSkills } from '../agents/skills';
 import { host, type SkillInfo } from '../host';
 import { useContextMenu } from '../components/ContextMenu';
+import { CopyToProfile, type CopyChoice } from '../components/CopyToProfile';
 import { AgentAvatar, AvatarPicker, colorFor, DEFAULT_FRAME, frameStyle, initials, isImageAvatar, type AvatarFrame } from '../components/AgentAvatar';
 import {
-  BookOpen, Bot, Copy, FileText, FolderOpen, Globe, ImageIcon, MessageSquarePlus, Move, Pencil, Plug, Plus, Sparkles, Terminal, Trash2, Upload, X, ZoomIn, ZoomOut,
+  ArrowRightLeft, BookOpen, Bot, Copy, FileText, FolderOpen, Globe, ImageIcon, MessageSquarePlus, Move, Pencil, Plug, Plus, Sparkles, Terminal, Trash2, Upload, Users, X, ZoomIn, ZoomOut,
 } from '../components/icons';
 
 type Tab = 'agents' | 'skills';
@@ -23,6 +24,8 @@ export function AgentsView({ ollama, onChatWithAgent }: { ollama: OllamaState; o
   const { skills } = useSkills();
   // The New agent wizard: closed, blank, or started from a template.
   const [wizard, setWizard] = useState<{ template?: Template } | null>(null);
+  // Copy to another profile, with what to start with ticked.
+  const [copying, setCopying] = useState<CopyChoice | null>(null);
 
   // Keep a valid selection when the list changes.
   const ids = tab === 'agents' ? agents.map((a) => a.id) : skills.map((s) => s.id);
@@ -39,26 +42,27 @@ export function AgentsView({ ollama, onChatWithAgent }: { ollama: OllamaState; o
           </div>
         </div>
         {tab === 'agents' ? (
-          <AgentList agents={agents} current={current} onSelect={setSelected} onNew={() => setWizard({})} />
+          <AgentList agents={agents} current={current} onSelect={setSelected} onNew={() => setWizard({})} onCopy={(id) => setCopying({ agents: [id], skills: [] })} />
         ) : (
-          <SkillList skills={skills} current={current} onSelect={setSelected} />
+          <SkillList skills={skills} current={current} onSelect={setSelected} onCopy={(id) => setCopying({ agents: [], skills: [id] })} />
         )}
       </aside>
       <main className="page agents-page">
         {tab === 'agents' ? (
           current ? (
-            <AgentEditor key={current} agent={agents.find((a) => a.id === current)!} ollama={ollama} skills={skills} onChat={() => onChatWithAgent(current)} onBack={() => setSelected(null)} />
+            <AgentEditor key={current} agent={agents.find((a) => a.id === current)!} ollama={ollama} skills={skills} onChat={() => onChatWithAgent(current)} onBack={() => setSelected(null)} onCopy={() => setCopying({ agents: [current], skills: [] })} />
           ) : agents.length ? (
-            <AgentCards agents={agents} ollama={ollama} onOpen={setSelected} onChat={onChatWithAgent} onNew={() => setWizard({})} />
+            <AgentCards agents={agents} ollama={ollama} onOpen={setSelected} onChat={onChatWithAgent} onNew={() => setWizard({})} onCopy={() => setCopying({ agents: agents.map((a) => a.id), skills: [] })} />
           ) : (
             <AgentsEmpty onStart={(template) => setWizard({ template })} />
           )
         ) : current ? (
-          <SkillEditor key={current} id={current === 'new-skill' ? null : current} onSaved={setSelected} />
+          <SkillEditor key={current} id={current === 'new-skill' ? null : current} onSaved={setSelected} onCopy={(id) => setCopying({ agents: [], skills: [id] })} />
         ) : (
           <SkillsEmpty onNew={() => setSelected('new-skill')} />
         )}
       </main>
+      {copying && <CopyToProfile start={copying} agents={agents} skills={skills} onClose={() => setCopying(null)} />}
       {wizard && (
         <NewAgentWizard
           template={wizard.template}
@@ -78,7 +82,7 @@ export function AgentsView({ ollama, onChatWithAgent }: { ollama: OllamaState; o
 
 // ---- agents ---------------------------------------------------------------------------------------
 
-function AgentList({ agents, current, onSelect, onNew }: { agents: Agent[]; current: string | null; onSelect: (id: string) => void; onNew: () => void }) {
+function AgentList({ agents, current, onSelect, onNew, onCopy }: { agents: Agent[]; current: string | null; onSelect: (id: string) => void; onNew: () => void; onCopy: (id: string) => void }) {
   const menu = useContextMenu();
   return (
     <div className="conv-list">
@@ -100,6 +104,7 @@ function AgentList({ agents, current, onSelect, onNew }: { agents: Agent[]; curr
           onContextMenu={(e) =>
             menu(e, [
               { label: 'Duplicate', icon: Copy, onClick: () => onSelect(duplicateAgent(a).id) },
+              ...(host() ? [{ label: 'Copy to profile…', icon: ArrowRightLeft, onClick: () => onCopy(a.id) }] : []),
               'separator',
               { label: 'Delete agent', icon: Trash2, danger: true, onClick: () => confirm(`Delete the agent "${a.name}"?`) && deleteAgent(a.id) },
             ])
@@ -116,10 +121,10 @@ function AgentList({ agents, current, onSelect, onNew }: { agents: Agent[]; curr
   );
 }
 
-const TOOL_ICONS: Record<ToolGroup, typeof Globe> = { skills: BookOpen, web: Globe, files: FileText, write: Pencil, terminal: Terminal, images: ImageIcon, mcp: Plug };
+const TOOL_ICONS: Record<ToolGroup, typeof Globe> = { skills: BookOpen, web: Globe, files: FileText, write: Pencil, terminal: Terminal, images: ImageIcon, mcp: Plug, agents: Users };
 
 /** The Agents page's overview: one trading card per agent. */
-function AgentCards({ agents, ollama, onOpen, onChat, onNew }: { agents: Agent[]; ollama: OllamaState; onOpen: (id: string) => void; onChat: (id: string) => void; onNew: () => void }) {
+function AgentCards({ agents, ollama, onOpen, onChat, onNew, onCopy }: { onCopy: () => void; agents: Agent[]; ollama: OllamaState; onOpen: (id: string) => void; onChat: (id: string) => void; onNew: () => void }) {
   const [adjusting, setAdjusting] = useState<string | null>(null);
   const adjusted = agents.find((a) => a.id === adjusting);
   const sizeOf = (a: Agent) => ollama.models.find((m) => m.name === a.model)?.details.parameter_size;
@@ -130,7 +135,10 @@ function AgentCards({ agents, ollama, onOpen, onChat, onNew }: { agents: Agent[]
           <h1>Agents</h1>
           <p className="muted">Each agent has its own purpose and persona, and shares the model’s full knowledge.</p>
         </div>
-        <button className="btn primary" onClick={onNew}><Plus size={14} /> New agent</button>
+        <div className="row gap">
+          {host() && <button className="btn" title="Copy agents and skills to another profile" onClick={onCopy}><ArrowRightLeft size={14} /> Copy to profile…</button>}
+          <button className="btn primary" onClick={onNew}><Plus size={14} /> New agent</button>
+        </div>
       </header>
       <div className="tcards">
         {agents.map((a, i) => (
@@ -309,13 +317,15 @@ function AgentsEmpty({ onStart }: { onStart: (template?: Template) => void }) {
   );
 }
 
-function AgentEditor({ agent, ollama, skills, onChat, onBack }: { agent: Agent; ollama: OllamaState; skills: SkillInfo[]; onChat: () => void; onBack: () => void }) {
+function AgentEditor({ agent, ollama, skills, onChat, onBack, onCopy }: { onCopy: () => void; agent: Agent; ollama: OllamaState; skills: SkillInfo[]; onChat: () => void; onBack: () => void }) {
   const set = (patch: Partial<Agent>) => updateAgent(agent.id, patch);
   const chatModels = ollama.models.filter((m) => !(ollama.capabilities[m.name] ?? []).includes('embedding'));
   const caps = ollama.capabilities[agent.model] ?? [];
   const noTools = !!agent.model && caps.length > 0 && !caps.includes('tools');
   const toggleTool = (t: ToolGroup, on: boolean) => set({ tools: on ? [...new Set([...agent.tools, t])] : agent.tools.filter((x) => x !== t) });
   const allSkills = agent.skills.length === 0;
+  const others = useAgents().filter((a) => a.id !== agent.id);
+  const team = agent.team ?? [];
   const [adjusting, setAdjusting] = useState(false);
 
   return (
@@ -328,6 +338,7 @@ function AgentEditor({ agent, ollama, skills, onChat, onBack }: { agent: Agent; 
           <input className="title-input" value={agent.name} onChange={(e) => set({ name: e.target.value })} aria-label="Agent name" />
           <input className="subtitle-input" value={agent.description} placeholder="Purpose: what is this agent for? (the orchestrator reads this)" onChange={(e) => set({ description: e.target.value })} aria-label="Purpose" />
         </div>
+        {host() && <button className="btn" title="Copy this agent to another profile" onClick={onCopy}><ArrowRightLeft size={14} /> Copy to profile…</button>}
         <button className="btn primary" disabled={!agent.model} onClick={onChat}><MessageSquarePlus size={14} /> Chat with agent</button>
       </header>
 
@@ -340,7 +351,7 @@ function AgentEditor({ agent, ollama, skills, onChat, onBack }: { agent: Agent; 
           ))}
           {agent.model && !chatModels.some((m) => m.name === agent.model) && <option value={agent.model}>{agent.model} (not installed)</option>}
         </select>
-        {noTools && <p className="hint warn">This model can't call tools, so it can't use skills. Pick a model with the "tools" capability.</p>}
+        {noTools && <p className="hint warn">This model can't call tools, so it can't use skills or ask other agents. Pick a model with the "tools" capability.</p>}
         <label className="field slim">
           <span>Temperature <small className="muted">blank = chat setting</small></span>
           <input
@@ -414,6 +425,44 @@ function AgentEditor({ agent, ollama, skills, onChat, onBack }: { agent: Agent; 
                   ))}
                 </div>
               )}
+            </>
+          )}
+        </section>
+      )}
+
+      {agent.tools.includes('agents') && (
+        <section className="panel">
+          <h4>Agents it can ask</h4>
+          {!others.length ? (
+            <p className="muted small">There are no other agents yet.</p>
+          ) : (
+            <>
+              <label className="check-row">
+                <input type="radio" checked={!team.length} onChange={() => set({ team: [] })} />
+                <span><b>All my agents</b></span>
+              </label>
+              <label className="check-row">
+                <input type="radio" checked={!!team.length} onChange={() => set({ team: [others[0].id] })} />
+                <span><b>Only these:</b></span>
+              </label>
+              {!!team.length && (
+                <div className="indent">
+                  {others.map((a) => (
+                    <label key={a.id} className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={team.includes(a.id)}
+                        onChange={(e) => {
+                          const next = e.target.checked ? [...team, a.id] : team.filter((x) => x !== a.id);
+                          set({ team: next.length ? next : team });
+                        }}
+                      />
+                      <span><b>{a.name}</b> <span className="muted small">{a.description}</span></span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="hint muted">Each one answers with its own model, skills, and tools, even ones this agent doesn’t have. Agents pick by purpose, so write a clear one. Different models take turns in memory, which is slower.</p>
             </>
           )}
         </section>
@@ -542,7 +591,7 @@ function NewAgentWizard({ template, ollama, agents, onClose, onCreated }: {
 
 // ---- skills ---------------------------------------------------------------------------------------
 
-function SkillList({ skills, current, onSelect }: { skills: SkillInfo[]; current: string | null; onSelect: (id: string) => void }) {
+function SkillList({ skills, current, onSelect, onCopy }: { onCopy: (id: string) => void; skills: SkillInfo[]; current: string | null; onSelect: (id: string) => void }) {
   const { disabled, available } = useSkills();
   const [error, setError] = useState('');
   const menu = useContextMenu();
@@ -572,6 +621,7 @@ function SkillList({ skills, current, onSelect }: { skills: SkillInfo[]; current
           onContextMenu={(e) =>
             menu(e, [
               { label: 'Show in folder', icon: FolderOpen, onClick: () => host()?.skills.reveal(s.id) },
+              { label: 'Copy to profile…', icon: ArrowRightLeft, onClick: () => onCopy(s.id) },
               'separator',
               { label: 'Move to Trash', icon: Trash2, danger: true, onClick: async () => { await host()?.skills.remove(s.id); refreshSkills(); } },
             ])
@@ -604,7 +654,7 @@ function SkillsEmpty({ onNew }: { onNew: () => void }) {
   );
 }
 
-function SkillEditor({ id, onSaved }: { id: string | null; onSaved: (id: string) => void }) {
+function SkillEditor({ id, onSaved, onCopy }: { id: string | null; onSaved: (id: string) => void; onCopy: (id: string) => void }) {
   const { skills, disabled } = useSkills();
   const info = skills.find((s) => s.id === id);
   const [text, setText] = useState<string | null>(id ? null : NEW_SKILL);
@@ -644,6 +694,7 @@ function SkillEditor({ id, onSaved }: { id: string | null; onSaved: (id: string)
               <span>Enabled</span>
             </label>
           )}
+          {info && <button className="btn" disabled={dirty} title={dirty ? 'Save your changes first' : 'Copy this skill to another profile'} onClick={() => onCopy(info.id)}><ArrowRightLeft size={14} /> Copy to profile…</button>}
           <button className="btn primary" disabled={!dirty} onClick={save}>{id ? 'Save' : 'Create skill'}</button>
         </div>
       </header>

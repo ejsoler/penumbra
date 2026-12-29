@@ -1230,3 +1230,23 @@ h4 .normal { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .tr-edit textarea { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; resize: vertical; outline: none; margin-bottom: 8px; }
 .tr-edit .wide-select { width: auto; margin: 0; padding: 4px 8px; }
 @media (max-width: 1080px) { .tr-kinds, .tr-opts { grid-template-columns: 1fr; } }
+
+/* A question to another agent, in the timeline */
+.agent-step-body { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-height: 420px; overflow: auto; }
+.agent-step-body .steps { margin: 0; }
+.agent-step-task { margin: 0; color: var(--text-dim); white-space: pre-wrap; border-left: 2px solid var(--accent); padding-left: 10px; }
+.agent-step-live { margin: 0; color: var(--text-dim); white-space: pre-wrap; }
+.agent-step-body > .md > :first-child { margin-top: 0; }
+
+/* Copy agents and skills to another profile */
+.modal.copy-profile { width: 520px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.copy-list { flex: 0 1 auto; min-height: 90px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; margin-bottom: 12px; }
+.copy-list h4 { margin: 8px 0 2px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); display: flex; }
+.copy-list h4 .link-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.copy-list .check-row { align-items: center; min-width: 0; }
+.copy-list .check-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-profile .move-targets { max-height: 170px; overflow-y: auto; flex-shrink: 0; }
+.copy-profile .text { width: 100%; margin-bottom: 10px; }
+.copy-exists { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 8px; }
+.copy-exists select { flex: 1; }
+.copy-done { color: var(--green) !important; margin: 4px 0 !important; }

@@ -13,6 +13,9 @@ export interface Step {
   result?: string;
   /** Pictures the tool returned (small JPEGs, base64). */
   images?: string[];
+  /** What another agent did for this call (ask_agent), and its answer while it's being written. */
+  steps?: Step[];
+  text?: string;
   /** Length of the reply text when the step ran, so the timeline shows it in place. */
   at: number;
 }
@@ -150,6 +153,11 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
         at: content.length,
       };
       o.onStep?.(step);
+      let extra: Pick<Step, 'steps' | 'text'> = {};
+      const progress = (patch: typeof extra) => {
+        extra = { ...extra, ...patch };
+        o.onStep?.({ ...step, ...extra });
+      };
       let result: string;
       let images: string[] = [];
       let status: Step['status'] = 'done';
@@ -159,11 +167,15 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       } else {
         try {
           const request = [...o.messages].reverse().find((m) => m.role === 'user')?.content;
-          const r = await tool.run(args, { signal: o.signal, approve: o.approve ?? (async () => false), request, onImage: o.onImage });
+          const r = await tool.run(args, { signal: o.signal, approve: o.approve ?? (async () => false), request, progress, onImage: o.onImage });
           result = typeof r === 'string' ? r : r.text;
           images = typeof r === 'string' ? [] : r.images ?? [];
         } catch (e) {
-          if (o.signal.aborted) throw e;
+          if (o.signal.aborted) {
+            // Or the step would look busy forever.
+            o.onStep?.({ ...step, ...extra, text: undefined, status: 'error', result: 'Stopped' });
+            throw e;
+          }
           if (e instanceof Declined) {
             result = e.message;
             status = 'declined';
@@ -179,7 +191,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
         else result += `${result ? '\n' : ''}(The tool also returned ${images.length === 1 ? 'a picture' : `${images.length} pictures`}, which this model can't see. The user can see ${images.length === 1 ? 'it' : 'them'} in the chat.)`;
       }
       result = clip(result, o.maxResult ?? toolResultLimit(0, o.options?.num_ctx ?? 8192));
-      o.onStep?.({ ...step, status, result, ...(images.length ? { images } : {}) });
+      o.onStep?.({ ...step, ...extra, text: undefined, status, result, ...(images.length ? { images } : {}) });
       history.push({ role: 'tool', content: result, tool_name: call.function.name });
     }
     // After every tool result of this round (they have to stay together), show the model what the tools returned.

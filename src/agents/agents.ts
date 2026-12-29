@@ -24,6 +24,8 @@ export interface Agent {
   /** Skill ids this agent may load. Empty means all enabled skills. */
   skills: string[];
   tools: ToolGroup[];
+  /** Agent ids this agent may ask for help (with the Other agents tool). Missing or empty means all. */
+  team?: string[];
   temperature?: number;
   createdAt: number;
   /** Set when the orchestrator created this agent. */
@@ -83,6 +85,19 @@ export const deleteAgent = (id: string) => save(agents.filter((a) => a.id !== id
 export function duplicateAgent(a: Agent): Agent {
   const { id: _id, ...fields } = a;
   return createAgent({ ...fields, name: `${a.name} (copy)`, createdAt: Date.now() });
+}
+
+/** These agents, and the ones they were given to ask (and so on). Agents that may ask anyone bring nobody. */
+export function withTeam(start: Agent[], all: Agent[]): Agent[] {
+  const out = [...start];
+  for (const a of out) {
+    if (!a.tools.includes('agents')) continue;
+    for (const id of a.team ?? []) {
+      const mate = all.find((x) => x.id === id);
+      if (mate && !out.includes(mate)) out.push(mate);
+    }
+  }
+  return out;
 }
 
 /** Starting points for new agents. */

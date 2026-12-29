@@ -4,6 +4,7 @@ import { WIDGET_PROMPT } from '../widgets/prompt';
 import type { Agent } from './agents';
 import { builtinTools, toolsPrompt, type ToolGroup } from './builtins';
 import { enabledSkills, skillsPrompt, skillTools } from './skills';
+import { teammates, teamPrompt, teamTools, type TeamEnv } from './team';
 import type { Tool } from './tools';
 import { projectContext, projectSourceTool, type Project } from '../projects';
 import { memoryPrompt, memoryTools } from '../memory';
@@ -25,7 +26,7 @@ export function agentPrompt(agent: Agent): string {
   return lines.join('\n');
 }
 
-export function replySetup({ agent, systemPrompt, interactive, toolsSupported, chatTools, folder, net, project, numCtx, memoryConvId }: {
+export function replySetup({ agent, systemPrompt, interactive, toolsSupported, chatTools, folder, net, project, numCtx, memoryConvId, team }: {
   agent?: Agent;
   systemPrompt: string;
   interactive: boolean;
@@ -41,6 +42,8 @@ export function replySetup({ agent, systemPrompt, interactive, toolsSupported, c
   numCtx?: number;
   /** The chat whose memory notes (and memory tools) this reply gets. Missing means no memory. */
   memoryConvId?: string;
+  /** What other agents need to help with this reply. Missing means they can't be asked. */
+  team?: TeamEnv;
 }): { system: string; tools: Tool[] } {
   const parts: string[] = [];
   const tools: Tool[] = [];
@@ -65,8 +68,16 @@ export function replySetup({ agent, systemPrompt, interactive, toolsSupported, c
     if (groups.includes('skills')) {
       const list = enabledSkills(agent?.skills.length ? agent.skills : undefined);
       if (list.length) {
-        parts.push(skillsPrompt(list));
-        tools.push(...skillTools(list));
+        const chosen = !!agent?.skills.length;
+        parts.push(skillsPrompt(list, chosen));
+        tools.push(...skillTools(list, chosen));
+      }
+    }
+    if (team && groups.includes('agents')) {
+      const list = teammates(team, agent?.team);
+      if (list.length) {
+        parts.push(teamPrompt(list));
+        tools.push(...teamTools(list, team));
       }
     }
   }

@@ -75,6 +75,7 @@
       "electron/main.cjs",
       "electron/preload.cjs",
       "electron/skills.cjs",
+      "electron/profile-copy.cjs",
       "electron/tools.cjs",
       "electron/code.cjs",
       "electron/netsafe.cjs",

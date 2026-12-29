@@ -172,6 +172,7 @@ contextBridge.exposeInMainWorld('penumbraHost', {
     remove: (req) => ipcRenderer.invoke('profiles:delete', req),
     setDefault: (id) => ipcRenderer.invoke('profiles:setDefault', id),
     moveChat: (req) => ipcRenderer.invoke('profiles:moveChat', req),
+    copyItems: (req) => ipcRenderer.invoke('profiles:copyItems', req),
   },
   /** Opens the guided demo in its own window, using this model for every reply. */
   startDemo: (model) => ipcRenderer.invoke('demo:start', model),

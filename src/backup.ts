@@ -4,7 +4,7 @@
 //
 // A full backup has everything; an incremental one has only what's new or changed since each item was last
 // backed up. Each backup records a fingerprint of every item it saved (BASE_KEY) to tell what changed.
-import type { Agent } from './agents/agents';
+import { withTeam, type Agent } from './agents/agents';
 import { host, type BackupSkill, type OpenedBackup } from './host';
 import type { RunLogEntry, ScheduledTask } from './scheduler';
 import { getConversations, updateConversations } from './session';
@@ -152,9 +152,10 @@ export async function makeBackup(choice: BackupChoice, opts: { name?: string; ki
 
 /** Backs up one chat, with what it needs: its agent, that agent's skills, and the images it shows. */
 export function backupChat(c: Conversation) {
-  const agent = savedAgents().find((a) => a.id === c.agentId);
+  const all = savedAgents();
+  const agents = withTeam(all.filter((a) => a.id === c.agentId), all);
   return makeBackup(
-    { chats: [c.id], projects: getProject(c.projectId) ? [c.projectId!] : [], agents: agent ? [agent.id] : [], tasks: [], skills: agent?.skills ?? [], images: chatImages(c), settings: [] },
+    { chats: [c.id], projects: getProject(c.projectId) ? [c.projectId!] : [], agents: agents.map((a) => a.id), tasks: [], skills: [...new Set(agents.flatMap((a) => a.skills ?? []))], images: chatImages(c), settings: [] },
     { name: `${c.title || 'Chat'} backup`, record: false },
   );
 }
@@ -240,6 +241,8 @@ export async function restoreBackup(b: OpenedBackup, choice: BackupChoice, repla
     agentIds[a.id] = p.item.id;
     agents.push({ ...p, item: { ...p.item, skills: (p.item.skills ?? []).map((s) => files.skills[s] ?? s) } });
   }
+  // An agent that came back as a copy is the one its restored teammates ask.
+  for (const p of agents) if (p.item.team) p.item.team = p.item.team.map((t) => agentIds[t] ?? t);
   if (agents.length) writeList(AGENTS_KEY, merge(agentsHere, agents));
   report.added.agents = agents.filter((p) => !p.replaces).length;
 

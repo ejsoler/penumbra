@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { setSkillsFolder } = require('./skills.cjs');
 const { setImagesFolder, serveImages } = require('./images.cjs');
+const { copySkills, mergeAgents } = require('./profile-copy.cjs');
 
 const DEFAULT_ID = 'default';
 const file = () => path.join(app.getPath('userData'), 'profiles.json');
@@ -106,16 +107,25 @@ const publicInfo = (p, currentId, d = read()) => ({
 });
 
 /**
- * Adds a chat (and agents it uses that the profile lacks) to another profile's storage. That storage is
- * only reachable from a page in its session, so a hidden window opens an empty page on the app's own
- * address there and writes it.
+ * Runs `fn` with a way to execute code in another profile's storage. That storage is only reachable from a
+ * page in its session, so a hidden window opens an empty page on the app's own address there.
  */
-async function writeToProfile(targetId, appUrl, conversation, agents) {
+async function inProfile(targetId, appUrl, fn) {
   const ses = sessionOf(targetId);
   const win = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, ...(partitionOf(targetId) ? { partition: partitionOf(targetId) } : {}) } });
   try {
     await win.loadURL(new URL('transfer.html', appUrl).toString());
-    const id = await win.webContents.executeJavaScript(`(() => {
+    const result = await fn((code) => win.webContents.executeJavaScript(code));
+    await ses.flushStorageData?.();
+    return result;
+  } finally {
+    win.destroy();
+  }
+}
+
+/** Adds a chat (and agents it uses that the profile lacks) to another profile's storage. */
+const writeToProfile = (targetId, appUrl, conversation, agents) =>
+  inProfile(targetId, appUrl, (run) => run(`(() => {
       const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
       const convs = read('ollama-gui.conversations');
       const conv = ${JSON.stringify(conversation)};
@@ -126,13 +136,18 @@ async function writeToProfile(targetId, appUrl, conversation, agents) {
       const add = ${JSON.stringify(agents)}.filter((a) => !agents.some((x) => x.id === a.id));
       if (add.length) localStorage.setItem('ollama-gui.agents', JSON.stringify([...agents, ...add]));
       return conv.id;
-    })()`);
-    await ses.flushStorageData?.();
-    return id;
-  } finally {
-    win.destroy();
-  }
-}
+    })()`));
+
+/** Adds agents to another profile's list, or replaces the ones with the same name. */
+const agentsToProfile = (targetId, appUrl, agents, opts) =>
+  inProfile(targetId, appUrl, async (run) => {
+    const saved = await run("localStorage.getItem('ollama-gui.agents')");
+    const here = saved ? JSON.parse(saved) : []; // unreadable: fail here rather than write over it
+    if (!Array.isArray(here)) throw new Error("That profile's agents can't be read");
+    const r = mergeAgents(here, agents, opts);
+    if (r.report.added || r.report.replaced) await run(`localStorage.setItem('ollama-gui.agents', ${JSON.stringify(JSON.stringify(r.list))})`);
+    return r;
+  });
 
 /** Lets the target profile show the moved chat's generated images: they join its image list. */
 function shareImages(fromId, toId, conversation) {
@@ -184,7 +199,8 @@ function registerProfiles(d) {
     if (!find(String(target))) throw new Error('No such profile');
     write({ ...read(), startup: String(target) });
   });
-  handle('profiles:moveChat', async ({ e, id }, req) => {
+  /** Another profile to put something in, after checking its password. */
+  const openTarget = ({ e, id }, req) => {
     if (!unlocked.has(e.sender.id)) throw new Error('Unlock the profile first');
     const target = find(String(req?.target));
     if (!target || target.id === id) throw new Error('Pick another profile');
@@ -192,10 +208,32 @@ function registerProfiles(d) {
       guard(target.id);
       if (!checkPassword(target, req?.password)) {
         failed(target.id);
-        throw new Error(`Wrong password for ${target.name}`);
+        throw new Error(`Wrong password for ${target.name || 'Default'}`);
       }
       failures.delete(target.id);
     }
+    return target;
+  };
+  handle('profiles:copyItems', async ({ e, id }, req) => {
+    const target = openTarget({ e, id }, req);
+    const agents = Array.isArray(req?.agents) ? req.agents : [];
+    const skills = Array.isArray(req?.skills) ? req.skills : [];
+    if (agents.some((a) => !a || typeof a.id !== 'string' || typeof a.name !== 'string' || !Array.isArray(a.tools)) || JSON.stringify(agents).length > 20 * 1024 * 1024) throw new Error('Not agents');
+    if (!agents.length && !skills.length) throw new Error('Choose something to copy');
+    const replace = req?.replace === true;
+    const copied = await copySkills(skillsDir(id), skillsDir(target.id), skills, replace);
+    const none = { added: 0, replaced: 0, same: 0 };
+    if (!agents.length) return { agents: none, skills: copied.report, lost: [] };
+    const merged = await agentsToProfile(target.id, e.sender.getURL(), agents, {
+      replace,
+      skillMap: copied.map,
+      hasSkill: (s) => s === path.basename(String(s)) && fs.existsSync(path.join(skillsDir(target.id), String(s), 'SKILL.md')),
+      newId: () => crypto.randomBytes(6).toString('hex'),
+    });
+    return { agents: merged.report, skills: copied.report, lost: merged.lost };
+  });
+  handle('profiles:moveChat', async ({ e, id }, req) => {
+    const target = openTarget({ e, id }, req);
     const conv = req?.conversation;
     if (!conv || typeof conv !== 'object' || !Array.isArray(conv.messages) || JSON.stringify(conv).length > 50 * 1024 * 1024) throw new Error('Not a chat');
     const agents = Array.isArray(req?.agents) ? req.agents.filter((a) => a && typeof a.id === 'string') : [];

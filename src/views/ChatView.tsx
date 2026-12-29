@@ -4,6 +4,7 @@ import { DEFAULT_PARAMS, isInteractive, uid, usePersistent, type Conversation, t
 import { INTERACTIVE_MIN_CTX } from '../widgets/prompt';
 import { createAgent, getAgent, updateAgent, useAgents, type Agent } from '../agents/agents';
 import { AgentAvatar } from '../components/AgentAvatar';
+import { ProfileTargets } from '../components/CopyToProfile';
 import { openLightbox } from '../components/Lightbox';
 import { hasImageModel, imageUrl, useImages } from '../images';
 import type { GeneratedRef } from '../agents/tools';
@@ -15,6 +16,7 @@ import {
 import { PlanActionsContext, PlanCard, type PlanActions } from '../components/PlanCard';
 import { runAgent, toolResultLimit, type Step } from '../agents/engine';
 import { DEFAULT_CHAT_TOOLS, replySetup } from '../agents/setup';
+import { MAX_ASKS, type TeamEnv } from '../agents/team';
 import { enabledSkills, useSkills } from '../agents/skills';
 import { TOOL_GROUPS, type ToolGroup } from '../agents/builtins';
 import type { Approval, ApprovalRequest } from '../agents/tools';
@@ -31,7 +33,7 @@ import { Steps } from '../components/Steps';
 import { WidgetActionsContext, type WidgetActions } from '../components/Widget';
 import { copyText, downloadFile, useContextMenu } from '../components/ContextMenu';
 import {
-  ArrowUp, ArrowRightLeft, Bot, Brain, Loader2, Lock, Check, ChevronDown, FileText, FolderOpen, ShieldAlert, Workflow, ChevronRight, Copy, Download, Eraser, GitBranch, PanelRight, PanelRightClose, Paperclip, Pencil,
+  ArrowUp, ArrowRightLeft, Bot, Brain, Loader2, Check, ChevronDown, FileText, FolderOpen, ShieldAlert, Workflow, ChevronRight, Copy, Download, Eraser, GitBranch, PanelRight, PanelRightClose, Paperclip, Pencil,
   Plus, RefreshCw, Sparkles, Square, Trash2, X, DatabaseBackup, Play, ChevronUp, TriangleAlert, Folder, FolderPlus, FolderInput, FolderMinus,
 } from '../components/icons';
 import { backupChat } from '../backup';
@@ -263,6 +265,23 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
     return options;
   };
 
+  /** What an agent needs to ask others for help while it works on this chat. */
+  const teamEnv = (conv: Conversation, agent: Agent | undefined, model: string, request?: string): TeamEnv => ({
+    chain: agent ? [agent.id] : [],
+    capabilities: ollama.capabilities,
+    fallbackModel: conv.model,
+    askingModel: model,
+    isCloud: (name) => !!ollama.models.find((m) => m.name === name)?.remote_host,
+    options: genOptions,
+    toolResult: params.tool_result,
+    think: params.think,
+    keepAlive: params.keep_alive,
+    folder: chatFolder(conv),
+    net: conv.net,
+    asks: { left: MAX_ASKS },
+    request,
+  });
+
   const modelInfos = (): ModelInfo[] =>
     ollama.models.map((m) => ({
       name: m.name,
@@ -387,7 +406,7 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
         task.status = 'running';
         patchTask(conv.id, msgId, task.id, (t) => ({ ...t, status: 'running', model }));
         const caps = ollama.capabilities[model] ?? [];
-        const { system, tools } = replySetup({ agent, systemPrompt: '', interactive: false, toolsSupported: caps.includes('tools'), folder: chatFolder(conv), net: conv.net });
+        const { system, tools } = replySetup({ agent, systemPrompt: '', interactive: false, toolsSupported: caps.includes('tools'), folder: chatFolder(conv), net: conv.net, team: teamEnv(conv, agent, model, orch.goal) });
         const taskOptions = genOptions(agent?.temperature, tools.length > 0);
         try {
           const result = await runAgent({
@@ -496,6 +515,7 @@ export function ChatView({ ollama, pendingModel, pendingAgent, onPendingHandled,
       project: getProject(conv.projectId),
       numCtx: Math.max(conv.minCtx ?? 0, params.num_ctx, isInteractive(conv) ? INTERACTIVE_MIN_CTX : 0),
       memoryConvId: run.fresh || conv.memoryOff ? undefined : conv.id,
+      team: teamEnv(conv, agent, model),
     });
     const options = genOptions(agent?.temperature, isInteractive(conv) || tools.length > 0);
     options.num_ctx = Math.max(options.num_ctx, conv.minCtx ?? 0);
@@ -1131,18 +1151,7 @@ function MoveChatDialog({ conv, agents, onClose, onMoved }: { conv: Conversation
         ) : (
           <>
             <p>It leaves this profile and appears in the other one{agents.length ? `, with its agent${agents.length > 1 ? 's' : ''} (${agents.map((a) => a.name).join(', ')}) if that profile doesn't have ${agents.length > 1 ? 'them' : 'it'}` : ''}.</p>
-            <div className="move-targets">
-              {(profiles ?? []).map((p) => (
-                <button type="button" key={p.id} className={`move-target ${target === p.id ? 'on' : ''}`} onClick={() => { setTarget(p.id); setPassword(''); setError(''); }}>
-                  <AgentAvatar agent={{ id: p.id, name: p.name, avatar: p.avatar }} size={30} />
-                  <span className="flex">{p.name}</span>
-                  {p.hasPassword && <Lock size={13} className="muted" />}
-                </button>
-              ))}
-            </div>
-            {chosen?.hasPassword && (
-              <input className="text plain" type="password" autoFocus value={password} placeholder={`${chosen.name}'s password`} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
-            )}
+            <ProfileTargets profiles={profiles ?? []} target={target} password={password} onTarget={(id) => { setTarget(id); setPassword(''); setError(''); }} onPassword={(p) => { setPassword(p); setError(''); }} />
           </>
         )}
         {error && <p className="lock-error small">{error}</p>}

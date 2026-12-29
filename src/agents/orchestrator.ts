@@ -78,7 +78,9 @@ export interface ModelInfo {
 
 // ---- planning --------------------------------------------------------------------------------------
 
-const toolList = TOOL_GROUPS.map((g) => g.id);
+// Asking other agents isn't offered for agents the plan creates: handing out the work is the plan's job.
+const PLAN_TOOLS = TOOL_GROUPS.filter((g) => g.id !== 'agents');
+const toolList = PLAN_TOOLS.map((g) => g.id);
 
 export function planningPrompt({ agents, models, folder, toolsSupported }: {
   agents: Agent[];
@@ -103,7 +105,7 @@ ${agentLines}
 ${modelLines}
 
 ## Tools agents can have
-${TOOL_GROUPS.map((g) => `- ${g.id}: ${g.description}`).join('\n')}
+${PLAN_TOOLS.map((g) => `- ${g.id}: ${g.description}`).join('\n')}
 ${folder ? `The chat folder for file and terminal tools is ${folder}.` : 'No chat folder is set, so do not plan tasks that need files or the terminal.'}
 
 ## How to plan

@@ -227,6 +227,19 @@ export interface McpServerResult {
   isError?: boolean;
 }
 
+export interface CopyCount {
+  added: number;
+  replaced: number;
+  /** Already there and identical, so left alone. */
+  same: number;
+}
+export interface CopyReport {
+  agents: CopyCount;
+  skills: CopyCount;
+  /** Agents that use a skill or agent which isn't in that profile. */
+  lost: string[];
+}
+
 export interface PenumbraHost {
   mcpServer: {
     start: (cfg: McpServerConfig) => Promise<{ running: boolean; error: string; port: number }>;
@@ -397,6 +410,8 @@ export interface PenumbraHost {
     setDefault: (id: string) => Promise<void>;
     /** Copies a chat (and agents it uses) into another profile; resolves to its id there. */
     moveChat: (req: { target: string; password?: string; conversation: unknown; agents: unknown[] }) => Promise<string>;
+    /** Copies agents and skills into another profile. Ones already there with the same name are replaced or kept beside the copy. */
+    copyItems: (req: { target: string; password?: string; agents: unknown[]; skills: string[]; replace: boolean }) => Promise<CopyReport>;
   };
   /** Opens the guided demo in its own window (separate chats, agents, and skills). */
   startDemo: (model: string) => Promise<'started' | 'focused'>;

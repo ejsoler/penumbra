@@ -97,6 +97,12 @@ Do this 10 minutes before you start.
    Always answer with a single haiku (5-7-5 syllables), nothing else.
    ```
    Click **Create skill**. In a new chat with no agent, send `Write me a short poem about the sea.` It loads **haiku-mode** and answers with a haiku.
+5. **Agents that help each other:** in a new chat with no agent, open the settings panel → **Tools** and turn on **Other agents**. Send:
+   ```
+   Ask the Writer for a two-sentence invitation to the Project Tide launch party on March 14 at 6 pm, and show it to me.
+   ```
+   About 10 seconds. The step says **Asked Writer**; click it to see the task, what the Writer did, and its answer. *"Any agent can do this too: turn on Other agents in its tools, and choose which ones it may ask."*
+6. **Copy to another profile:** on an agent's page, **Copy to profile…** puts a copy in another profile, with the skills and agents it was given. (You need a second profile: click your avatar at the bottom of the sidebar.)
 
 ## 5. Tools: files, terminal, web, attachments (5 min)
 

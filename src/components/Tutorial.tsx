@@ -86,7 +86,9 @@ const STEPS: Step[] = [
   // Agents & Skills
   { title: 'Your agents', body: 'Each agent is a card: avatar, purpose, persona, model, and the tools it may use. Edit opens its page; Chat starts a conversation with it. For a picture, Adjust image lets you drag and zoom to choose what shows on the card.', target: '.tcards, .agents-empty', view: 'agents' },
   { title: 'New agent', body: 'A short wizard: a purpose, a name, a persona (personality and style), an avatar, and a model. Templates like Researcher or Coder are a quick start.', target: '.list-new', view: 'agents' },
+  { title: 'Agents that help each other', body: 'Turn on Other agents in an agent’s tools (or in a chat’s settings) and it can hand part of the work to your other agents, all of them or just the ones you choose. Each one works with its own model, skills, and tools, and you see in the chat what it was asked, what it did, and what it answered.', target: '.tcards, .agents-empty', view: 'agents' },
   { title: 'Skills', body: 'Skills are packaged instructions (the SKILL.md format). Create them here or import folders and .zip files; the model loads one only when a task needs it.', target: '.content-inner > aside .sidebar-head .seg button:last-child', view: 'agents' },
+  { title: 'Copy to another profile', body: 'Copy to profile… on an agent or a skill (or right-click it in the list) puts a copy in another profile, along with the skills and agents it was given. A locked profile asks for its password.', target: '.agents-page .page-head, .agents-empty', view: 'agents' },
 
   // Connections
   { title: 'Connections (MCP)', body: 'Connect Penumbra to other apps and programs that speak MCP, a program on this computer or a web address, and their tools show up in your chats. Turn on Connected apps in a chat’s tools, or on an agent, to use them. Every use asks you first, once or always.', target: '.content-inner > main', view: 'connections' },

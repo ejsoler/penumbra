@@ -73,6 +73,7 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 - Create agents with a short wizard: a purpose, a name, and a persona (personality and communication style). Every agent keeps the model's full knowledge; the persona shapes how it talks and works
 - Give each agent an avatar (an image or an emoji). The Agents tab shows them as trading cards; drag and zoom a picture to choose what shows on the card
 - Each agent has its own model, skills, and tools, and can be picked in any chat
+- **Agents can ask other agents** for help (the **Other agents** tool, on an agent or in a chat's tools): all of them, or only the ones you choose. Each helper works with its own model, skills, and tools, and the chat shows what it was asked, what it did, and what it answered. They can't go around in circles, and a question that would go from a local model to a cloud one asks you first
 - Skills use Claude's `SKILL.md` format: create them in the app or import folders and `.zip` files. The model loads a skill only when a task needs it
 - **Code**: a coding agent for a project folder, with your local model. It reads and searches the code, edits files by exact replacement, runs tests and commands, keeps a to-do list, and can hand broad searches to a read-only helper. Every change is a diff in the Changes panel and can be undone per turn or for the whole session. Choose how much asks first (every edit and command, only risky ones, or full access with a warning), or turn on **Plan first** to approve a plan before anything changes. `PENUMBRA.md`, `AGENTS.md`, or `CLAUDE.md` in the folder are read as project rules
 - Tools: web search and pages, read and write files in a folder you choose, and terminal commands (each one asks you first, or only the risky ones, or never with full access, if you choose). Every reply shows the tools it used
@@ -106,6 +107,7 @@ The builds aren't code-signed yet, so your OS will warn you the first time:
 
 **Profiles** *(new in 0.3.0)*
 - Separate profiles, each with its own chats, agents, skills, settings, scheduled tasks, and images; downloaded models are shared
+- Copy agents and skills to another profile, with the skills and agents they use
 - Lock a profile with a password, move chats between profiles, and pick the one that opens at startup
 
 **Backup** *(new in 0.4.0)*

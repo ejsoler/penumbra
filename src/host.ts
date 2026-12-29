@@ -33,6 +33,8 @@ export interface TranscribeOptions {
   lyrics: boolean;
   /** null: don't tell speakers apart. 0: work out how many there are. */
   speakers: number | null;
+  /** Names and words to listen for, with the models that can. */
+  terms?: string[];
 }
 
 export type TranscribePhase = 'waiting' | 'installing' | 'fetching' | 'preparing' | 'vocals' | 'speakers' | 'finding' | 'transcribing' | 'done' | 'stopped' | 'error';
@@ -56,7 +58,7 @@ export interface TranscriptInfo {
   title: string;
   createdAt: number;
   duration: number;
-  source: { kind: 'file'; path: string } | { kind: 'link'; url: string; uploader?: string };
+  source: { kind: 'file'; path: string } | { kind: 'link'; url: string; uploader?: string } | { kind: 'recording'; microphone: boolean; computer: boolean };
   model: string;
   language: string;
   lyrics: boolean;
@@ -79,6 +81,8 @@ export interface TranscribeModel {
   installed: boolean;
   /** Offered in the Transcribe tab even before it's downloaded. */
   main: boolean;
+  /** It can listen for given names and words. */
+  terms: boolean;
   /** One Penumbra knows, not added from Hugging Face. */
   suggested: boolean;
   /** Only these languages; missing means nearly all, and empty means it isn't known. */
@@ -321,6 +325,19 @@ export interface PenumbraHost {
     pick: () => Promise<string[]>;
     /** Where a dropped file is on disk. */
     pathOf: (file: File) => string;
+    /** Asks the system for the microphone; false if it's refused. */
+    mic: () => Promise<boolean>;
+    openPrivacy: (what: 'microphone' | 'computer') => Promise<void>;
+    /** Bytes to download before a recording with these options can start. */
+    recordNeeds: (options: TranscribeOptions) => Promise<number>;
+    /** Allows the next request for the computer's sound. */
+    recordArm: () => Promise<void>;
+    recordStart: (req: { microphone: boolean; computer: boolean; options: TranscribeOptions; title: string }) => Promise<string>;
+    /** Ends the recording, which becomes a job with the id returned. */
+    recordStop: () => Promise<string | null>;
+    /** 16 kHz, 16-bit samples: microphone and computer, interleaved. */
+    sound: (data: ArrayBuffer) => void;
+    onLive: (cb: (e: { segment?: TranscriptSegment; partial?: { speaker: number; text: string }; warning?: string }) => void) => () => void;
     list: () => Promise<TranscriptRow[]>;
     get: (id: string) => Promise<Transcript | null>;
     update: (id: string, patch: { title?: string; names?: Record<string, string>; segments?: TranscriptSegment[] }) => Promise<Transcript>;

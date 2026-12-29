@@ -193,9 +193,10 @@ Do this 10 minutes before you start.
 ## 9b. Transcripts (2 min)
 
 1. Open **Transcribe**. *"Recordings, videos, YouTube links, even songs, turned into text on this computer."* Point out the lyrics option (it takes the music out first) and **Speakers**. The demo doesn't download a speech model; to show a live one, do it in your own window before the demo (the first time downloads about 1 GB).
-2. **Find models**: suggestions, and a search of Hugging Face for speech models Penumbra can run (try a language, like *german*). **My models** is where they're deleted. Nothing is downloaded in the demo.
-3. Open **Project Tide stand-up**: three speakers, two languages. Name **Speaker 3** (Diego), and double-click a line to fix it. Show **Export**: text, Markdown, subtitles, synced lyrics.
-4. Click **Summarize**: a chat opens with the transcript attached and enough context for all of it.
+2. **Record a meeting**: your microphone and the computer's sound at once, with any call app and no bot. The words show up live as Me and Them, and stopping writes a final, more careful transcript. Nothing is recorded in the demo; to show it live, use your own window (macOS asks for permission the first time).
+3. **Find models**: suggestions, and a search of Hugging Face for speech models Penumbra can run (try a language, like *german*). **My models** is where they're deleted. Nothing is downloaded in the demo.
+4. Open **Project Tide stand-up**: three speakers, two languages. Name **Speaker 3** (Diego), and double-click a line to fix it. Show **Export**: text, Markdown, subtitles, synced lyrics.
+5. Click **Summarize**: a chat opens with the transcript attached and enough context for all of it.
 
 ## 10. Long chats and memory (5 min)
 

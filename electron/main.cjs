@@ -9,7 +9,7 @@ const { registerUpdates } = require('./updates.cjs');
 const { registerTray, attachWindow, showWindow, mainWindow } = require('./tray.cjs');
 const { registerDemo } = require('./demo.cjs');
 const { registerImages } = require('./images.cjs');
-const { registerTranscribe } = require('./transcribe.cjs');
+const { allowComputerSound, registerTranscribe } = require('./transcribe.cjs');
 const { registerBackup } = require('./backup.cjs');
 const { registerMcp } = require('./mcp.cjs');
 const { registerMcpServer } = require('./mcp-server.cjs');
@@ -201,6 +201,7 @@ function protectSession(ses) {
     // ERR_ABORTED is the widget cancelling its own request (maps do this for tiles they no longer need).
     logWidgetRequest(details, details.error === 'net::ERR_ABORTED' ? { cancelled: true } : { failed: details.error });
   });
+  allowComputerSound(ses); // for recording meetings in the Transcribe tab
   ses.setPermissionRequestHandler((_wc, _permission, cb, details) => cb(details.isMainFrame));
   ses.setPermissionCheckHandler((_wc, _permission, _origin, details) => details.isMainFrame !== false);
 }

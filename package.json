@@ -84,6 +84,7 @@
       "electron/images.cjs",
       "electron/transcribe.cjs",
       "electron/speech-models.cjs",
+      "electron/recorder.cjs",
       "electron/transcribe-worker.cjs",
       "electron/profiles.cjs",
       "electron/backup.cjs",
@@ -109,7 +110,11 @@
           ]
         }
       ],
-      "identity": null
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Penumbra listens to your microphone while you record a meeting in the Transcribe tab. The sound stays on this Mac.",
+        "NSAudioCaptureUsageDescription": "Penumbra listens to this Mac's sound while you record a meeting in the Transcribe tab, to write down what the others say. It stays on this Mac."
+      }
     },
     "copyright": "Copyright © 2026 Emmanuel J. Soler Mendez",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",

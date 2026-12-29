@@ -128,6 +128,18 @@ contextBridge.exposeInMainWorld('penumbraHost', {
     stop: (id) => ipcRenderer.invoke('transcribe:stop', id),
     pick: () => ipcRenderer.invoke('transcribe:pick'),
     pathOf: (file) => webUtils.getPathForFile(file),
+    mic: () => ipcRenderer.invoke('transcribe:mic'),
+    openPrivacy: (what) => ipcRenderer.invoke('transcribe:privacy', what),
+    recordNeeds: (options) => ipcRenderer.invoke('transcribe:recordNeeds', options),
+    recordArm: () => ipcRenderer.invoke('transcribe:recordArm'),
+    recordStart: (req) => ipcRenderer.invoke('transcribe:recordStart', req),
+    recordStop: () => ipcRenderer.invoke('transcribe:recordStop'),
+    sound: (data) => ipcRenderer.send('transcribe:sound', data),
+    onLive: (cb) => {
+      const l = (_e, p) => cb(p);
+      ipcRenderer.on('transcribe:live', l);
+      return () => ipcRenderer.removeListener('transcribe:live', l);
+    },
     list: () => ipcRenderer.invoke('transcribe:list'),
     get: (id) => ipcRenderer.invoke('transcribe:get', id),
     update: (id, patch) => ipcRenderer.invoke('transcribe:update', id, patch),

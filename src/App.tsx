@@ -11,6 +11,7 @@ import { WorkspaceView } from './views/WorkspaceView';
 import { SchedulerView } from './views/SchedulerView';
 import { ImagesView } from './views/ImagesView';
 import { TranscribeView } from './views/TranscribeView';
+import { useIsRecording } from './recorder';
 import { startTranscripts, useTranscribing } from './transcripts';
 import { UpdatesView } from './views/UpdatesView';
 import { BackupView } from './views/BackupView';
@@ -97,6 +98,7 @@ function Main() {
   const running = !!streaming.use();
   const codeRunning = useAnyCodeRunning();
   const transcribing = useTranscribing();
+  const recording = useIsRecording();
   useEffect(startUpdateChecks, []);
   useEffect(startScheduler, []);
   useEffect(startImages, []);
@@ -140,7 +142,8 @@ function Main() {
             {id === 'discover' && pulling && <span className="rail-dot" />}
             {id === 'chat' && running && view !== 'chat' && <span className="rail-dot" />}
             {id === 'code' && codeRunning && view !== 'code' && <span className="rail-dot" />}
-            {id === 'transcribe' && transcribing && view !== 'transcribe' && <span className="rail-dot" />}
+            {id === 'transcribe' && recording && <span className="rail-dot rec" title="Recording" />}
+            {id === 'transcribe' && transcribing && !recording && view !== 'transcribe' && <span className="rail-dot" />}
             {id === 'scheduler' && scheduler.running && view !== 'scheduler' && <span className="rail-dot" />}
           </button>
         ))}

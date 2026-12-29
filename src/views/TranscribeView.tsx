@@ -3,17 +3,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatBytes } from '../api';
 import { copyText, downloadFile } from '../components/ContextMenu';
-import { AudioLines, Check, ChevronDown, ChevronRight, Copy, Download, FileDown, FileText, FolderOpen, Link, Loader2, MessageSquare, Music, Plus, Search, Square, Trash2, X } from '../components/icons';
+import { AudioLines, Check, ChevronDown, ChevronRight, Copy, Download, FileDown, FileText, FolderOpen, Link, Loader2, MessageSquare, Mic, Monitor, Music, Pause, Play, Plus, Search, Square, Trash2, X } from '../components/icons';
 import { compact, searchSpeechModels, type HfModel } from '../hf';
 import { host, type SpeechDownload, type SpeechRepo, type TranscribeJob, type TranscribeModel, type TranscribeOptions, type Transcript, type TranscriptSegment } from '../host';
 import { cleanError } from '../images';
+import { pauseRecording, startRecording, stopRecording, useIsRecording, useRecording } from '../recorder';
 import { chatController, openChatRequest, streaming } from '../session';
 import { usePersistent } from '../store';
 import {
   blocks, clock, dismissJob, dismissSpeechDownload, fileName, FORMATS, formatTranscript, isDownloading, isRunning, languageName, languages, refreshTranscribe, refreshTranscripts, speakerName, useTranscripts, type Format,
 } from '../transcripts';
 
-const DEFAULTS: TranscribeOptions = { model: 'whisper', language: '', lyrics: false, speakers: null };
+const DEFAULTS: TranscribeOptions = { model: 'parakeet-ultra', language: '', lyrics: false, speakers: null };
 type Tab = 'new' | 'models' | 'find';
 
 const COLORS = ['#a597ff', '#3ecf8e', '#f0b44c', '#5ab0f6', '#f28cb1', '#e08a5b', '#7fd6d6', '#c3d35a'];
@@ -23,6 +24,7 @@ export function TranscribeView() {
   const { info, jobs, list } = useTranscripts();
   const [selected, setSelected] = usePersistent<string | null>('ollama-gui.transcript', null);
   const [tab, setTab] = usePersistent<Tab>('ollama-gui.transcribeTab', 'new');
+  const recording = useIsRecording();
   const open = selected && list?.some((t) => t.id === selected) ? selected : null;
 
   if (!host()) return <main className="page"><p className="muted">Transcribing needs the desktop app.</p></main>;
@@ -34,10 +36,16 @@ export function TranscribeView() {
           <button className="icon-btn" onClick={() => { setSelected(null); setTab('new'); }} title="New transcript"><Plus size={16} /></button>
         </div>
         <div className="conv-list">
+          {recording && (
+            <div className={`conv-item ${!open && tab === 'new' ? 'active' : ''}`} onClick={() => { setSelected(null); setTab('new'); }}>
+              <span className="tr-rec-dot" />
+              <div className="conv-text"><span className="conv-title">Recording…</span></div>
+            </div>
+          )}
           {list?.length === 0 && <p className="muted small pad">Your transcripts will be listed here.</p>}
           {list?.map((t) => (
             <div key={t.id} className={`conv-item ${open === t.id ? 'active' : ''}`} onClick={() => setSelected(t.id)} title={t.preview}>
-              {t.lyrics ? <Music size={14} className="muted" /> : t.source.kind === 'link' ? <Link size={14} className="muted" /> : <FileText size={14} className="muted" />}
+              {t.lyrics ? <Music size={14} className="muted" /> : t.source.kind === 'link' ? <Link size={14} className="muted" /> : t.source.kind === 'recording' ? <Mic size={14} className="muted" /> : <FileText size={14} className="muted" />}
               <div className="conv-text">
                 <span className="conv-title">{t.title}</span>
                 <span className="conv-sub">{clock(t.duration)} · {new Date(t.createdAt).toLocaleDateString()}{t.partial ? ' · partial' : ''}</span>
@@ -120,6 +128,11 @@ function New({ o, set, offered, over, files, jobs, supported, onOpen }: { o: Tra
   const [busy, setBusy] = useState(false);
   const [needs, setNeeds] = useState(0);
   const model = info?.models.find((m) => m.id === o.model);
+  const [terms, setTerms] = usePersistent('ollama-gui.transcribeTerms', '');
+  const asked: TranscribeOptions = { ...o, terms: model?.terms ? terms.split(/[,\n]/).map((t) => t.trim()).filter(Boolean) : [] };
+  // From measurements on real meetings and calls, and noisy speech. On songs they came out even.
+  const ultra = offered.find((m) => m.id === 'parakeet-ultra');
+  const suggest = !o.lyrics && o.model !== 'parakeet-ultra' && (!o.language || ultra?.languages?.includes(o.language)) ? ultra : undefined;
   const langs = useMemo(() => languages(model?.languages), [model?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasLink = !!link.trim();
   const active = jobs.some(isRunning);
@@ -132,7 +145,7 @@ function New({ o, set, offered, over, files, jobs, supported, onOpen }: { o: Tra
     setError('');
     setBusy(true);
     try {
-      for (const s of sources) await host()!.transcribe.add({ ...s, options: o });
+      for (const s of sources) await host()!.transcribe.add({ ...s, options: asked });
       return true;
     } catch (e) {
       setError(cleanError(e));
@@ -182,8 +195,15 @@ function New({ o, set, offered, over, files, jobs, supported, onOpen }: { o: Tra
             </select>
           </label>
         </div>
+        <label className="field slim column tr-terms">
+          <span>Names and words to listen for</span>
+          <input className="text" value={terms} disabled={!model?.terms} placeholder={model?.terms ? 'People, companies, and jargon, separated by commas' : `${model?.label ?? 'This model'} can’t use these. Parakeet Ultra can.`} onChange={(e) => setTerms(e.target.value)} />
+        </label>
+        {suggest && <p className="small tr-note">For meetings, calls, and noisy speech, {suggest.label} made fewer mistakes in our tests. <button className="link-btn" onClick={() => set({ model: suggest.id })}>Use it</button></p>}
         {model && <p className="muted small tr-note">{model.note}{o.speakers === 0 ? ' If you know how many people speak, say so: counting them is approximate.' : ''}</p>}
       </section>
+
+      <Meeting options={asked} supported={supported} />
 
       <section className={`panel tr-drop ${over ? 'over' : ''}`}>
         <button className="btn primary" disabled={!supported || busy} onClick={async () => addFiles(await host()!.transcribe.pick())}><FolderOpen size={14} /> Choose files…</button>
@@ -384,6 +404,101 @@ function Result({ model, open, onToggle, onUse }: { model: HfModel; open: boolea
   );
 }
 
+// ---- recording a meeting -----------------------------------------------------------------------------
+
+function Meeting({ options, supported }: { options: TranscribeOptions; supported: boolean }) {
+  const { info, downloads } = useTranscripts();
+  const rec = useRecording();
+  const [use, setUse] = usePersistent('ollama-gui.recordFrom', { microphone: true, computer: true, deviceId: '' });
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [needs, setNeeds] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const text = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const list = () => navigator.mediaDevices.enumerateDevices().then((d) => setDevices(d.filter((x) => x.kind === 'audioinput' && x.deviceId && x.deviceId !== 'default' && x.label))).catch(() => {});
+    list();
+    navigator.mediaDevices.addEventListener('devicechange', list);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', list);
+  }, [rec.phase]);
+  useEffect(() => {
+    host()!.transcribe.recordNeeds(options).then(setNeeds).catch(() => {});
+  }, [options.model, options.speakers === null, info]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (text.current) text.current.scrollTop = text.current.scrollHeight;
+  }, [rec.segments.length, rec.partial]);
+
+  const both = rec.microphone && rec.computer;
+  if (rec.phase !== 'off') {
+    const who = (n?: number) => both && <span className="tr-live-who" style={{ color: colorOf(n ?? 0) }}>{n ? 'Them' : 'Me'}</span>;
+    return (
+      <section className="panel tr-rec">
+        <div className="row gap tr-rec-head">
+          <span className={`tr-rec-dot ${rec.phase === 'on' ? '' : 'still'}`} />
+          <span className="strong flex">{rec.phase === 'starting' ? 'Starting…' : rec.phase === 'stopping' ? 'Finishing…' : `${rec.phase === 'paused' ? 'Paused' : 'Recording'} · ${clock(rec.seconds)}`}</span>
+          {rec.microphone && <span className="tr-level" title="Microphone"><Mic size={13} /><i><b style={{ width: `${Math.min(100, Math.sqrt(rec.levels[0]) * 100)}%` }} /></i></span>}
+          {rec.computer && <span className="tr-level" title="Computer’s sound"><Monitor size={13} /><i><b style={{ width: `${Math.min(100, Math.sqrt(rec.levels[1]) * 100)}%` }} /></i></span>}
+          <button className="btn sm" disabled={rec.phase !== 'on' && rec.phase !== 'paused'} onClick={pauseRecording}>{rec.phase === 'paused' ? <><Play size={12} /> Resume</> : <><Pause size={12} /> Pause</>}</button>
+          <button className="btn danger sm" disabled={rec.phase !== 'on' && rec.phase !== 'paused'} onClick={() => stopRecording().catch((e) => setError(cleanError(e)))}><Square size={11} fill="currentColor" /> Stop</button>
+        </div>
+        {rec.warning && <p className="amber small" role="alert">{rec.warning}</p>}
+        {rec.phase === 'on' && rec.seconds > 8 && rec.microphone && rec.silent[0] && <p className="amber small">Nothing is coming from the microphone. <button className="link-btn" onClick={() => host()!.transcribe.openPrivacy('microphone')}>Check that it’s allowed</button>, or pick another one.</p>}
+        {rec.phase === 'on' && rec.seconds > 8 && rec.computer && rec.silent[1] && <p className="amber small">No sound from the computer so far. If someone is talking, <button className="link-btn" onClick={() => host()!.transcribe.openPrivacy('computer')}>check that Penumbra may record it</button>.</p>}
+        <div className="tr-live tr-meeting" ref={text} aria-live="polite">
+          {!rec.segments.length && !rec.partial.some(Boolean) && <p className="muted">What’s said shows up here.</p>}
+          {rec.segments.slice(-200).map((s, i) => <p key={`${s.start}-${s.speaker}-${i}`}><span className="tr-time">{clock(s.start)}</span>{who(s.speaker)}{s.text}</p>)}
+          {[1, 0].map((n) => rec.partial[n] && <p key={`now${n}`} className="muted"><span className="tr-time">…</span>{who(n)}{rec.partial[n]}</p>)}
+        </div>
+        <p className="muted small">This is a first draft. When you stop, Penumbra listens to all of it again and writes the final transcript.</p>
+      </section>
+    );
+  }
+
+  const model = info?.models.find((m) => m.id === options.model);
+  const getting = downloads.some(isDownloading);
+  const start = async () => {
+    setError('');
+    const when = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    await startRecording({ ...use, options, title: `Meeting, ${when}` }).catch((e) => setError(cleanError(e)));
+  };
+  const get = async () => {
+    setError('');
+    const t = host()!.transcribe;
+    try {
+      await t.download({ id: options.model });
+      if (options.speakers !== null) await t.download({ id: 'speakers' });
+    } catch (e) {
+      setError(cleanError(e));
+    }
+  };
+  return (
+    <section className="panel">
+      <h4>Record a meeting</h4>
+      <div className="tr-from">
+        <label className="check-row inline"><input type="checkbox" checked={use.microphone} onChange={(e) => setUse({ ...use, microphone: e.target.checked })} /><Mic size={14} /> <span>Your microphone</span></label>
+        {use.microphone && devices.length > 1 && (
+          <select className="wide-select" aria-label="Which microphone" value={devices.some((d) => d.deviceId === use.deviceId) ? use.deviceId : ''} onChange={(e) => setUse({ ...use, deviceId: e.target.value })}>
+            <option value="">The system’s choice</option>
+            {devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}
+          </select>
+        )}
+        <label className="check-row inline"><input type="checkbox" checked={use.computer} onChange={(e) => setUse({ ...use, computer: e.target.checked })} /><Monitor size={14} /> <span>The computer’s sound (the others in a call)</span></label>
+      </div>
+      <div className="row gap tr-rec-go">
+        {needs
+          ? <button className="btn primary" disabled={!supported || getting} onClick={get}>{getting ? <Loader2 size={14} className="spin" /> : <Download size={14} />} {getting ? 'Downloading…' : `Get what it needs (${formatBytes(needs)})`}</button>
+          : <button className="btn primary" disabled={!supported || needs === null || (!use.microphone && !use.computer)} onClick={start}><Mic size={14} /> Start recording</button>}
+        <span className="muted small flex">
+          {use.microphone && use.computer ? 'Works with any call app, and no bot joins. You’re “Me” and the others are “Them”.' : use.microphone ? 'For a meeting in the room. Choose Speakers above to tell people apart.' : use.computer ? 'For a webinar, or anything else this computer plays.' : 'Pick at least one.'}
+          {model?.languages === undefined && model ? ` ${model.label} is slower, so the live text can lag.` : ''}
+        </span>
+      </div>
+      {error && <p className="red small" role="alert">{error}</p>}
+      <p className="muted small tr-note">Tell everyone they’re being recorded: in many places the law requires it. The sound stays on this computer.</p>
+    </section>
+  );
+}
+
 const PHASES: Record<TranscribeJob['phase'], string> = {
   waiting: 'Waiting for its turn',
   installing: 'Downloading',
@@ -497,8 +612,9 @@ function Reader({ id, onGone }: { id: string; onGone: () => void }) {
           <p className="muted small">
             {clock(t.duration)} · {new Date(t.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
             {langs.length ? ` · ${langs.slice(0, 3).join(', ')}` : ''}
+            {t.source.kind === 'recording' && ' · Recorded'}
             {t.source.kind === 'link' && <> · <a href={t.source.url} target="_blank" rel="noreferrer">{t.source.uploader ?? 'Open the link'}</a></>}
-            {t.partial && <span className="amber"> · partial: it was stopped before the end</span>}
+            {t.partial && <span className="amber"> · {t.source.kind === 'recording' ? 'first draft: the final one is still to come, or was stopped' : 'partial: it was stopped before the end'}</span>}
           </p>
         </div>
       </header>

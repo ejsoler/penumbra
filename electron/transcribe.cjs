@@ -13,6 +13,7 @@ const { Readable } = require('stream');
 const zlib = require('zlib');
 const { fetchFile, get, hfInfo, hfUrl, imagesStore } = require('./images.cjs');
 const { addModel, allModels, base, forgetModel, hf, inspect, isInstalled, modelDir, modelFile, modelOf, MODELS, sizeOf } = require('./speech-models.cjs');
+const recorder = require('./recorder.cjs');
 const { isLocalName, resolvesToPrivate } = require('./netsafe.cjs');
 
 const isWin = process.platform === 'win32';
@@ -266,7 +267,7 @@ function removeModel(id) {
   if (!helper && !modelOf(id)) return;
   if (downloads.has(id)) throw new Error('It’s still downloading. Cancel that first.');
   const uses = ({ options: o }) => (helper === 'vocals' ? o.lyrics : helper === 'speakers' ? o.speakers !== null : helper === 'link' ? o.link : o.model === id);
-  if (jobs.some((j) => !j.ac.signal.aborted && uses(j))) throw new Error('A transcription is using it. Wait for it to finish, or stop it.');
+  if (jobs.some((j) => !j.ac.signal.aborted && uses(j)) || (recorder.busy() && recorder.model() === id)) throw new Error('A transcription is using it. Wait for it to finish, or stop it.');
   if (helper === 'link') for (const p of [ytdlpExe(), ytdlpMeta()]) fs.rmSync(p, { force: true });
   else if (helper) for (const f of HELPERS[helper].files) fs.rmSync(extraFile(EXTRAS[f]), { force: true });
   else {
@@ -332,6 +333,7 @@ function serveAudio(sender) {
 
 const jobs = []; // the first one runs, the rest wait
 let running = false;
+let quitting = false;
 
 const publicJob = ({ id, title, phase, pct, file, got, total, segments, error, options }) => ({ id, title, phase, pct, file, got, total, segments, error, speakers: options.speakers !== null });
 function update(job, patch, segment) {
@@ -446,7 +448,7 @@ async function run(job) {
   const { options, dir, id } = job;
   const tmp = path.join(base(), 'tmp', id);
   fs.mkdirSync(tmp, { recursive: true });
-  const transcript = { id, title: job.title, createdAt: Date.now(), source: job.source, model: options.model, language: options.language, lyrics: options.lyrics, duration: 0, segments: [], names: {} };
+  const transcript = { id, title: job.title, createdAt: job.createdAt ?? Date.now(), source: job.source, model: options.model, language: options.language, lyrics: options.lyrics, duration: 0, segments: [], names: job.names ?? {} };
   const save = (extra = {}) => writeTranscript(dir, { ...transcript, title: job.title, segments: job.segments, ...extra });
   try {
     // Downloads, with one bar for all of them.
@@ -455,7 +457,7 @@ async function run(job) {
       await oneAtATime(job.ac.signal, () => installAll(missingFor(options), (p) => update(job, { phase: 'installing', ...p }), job.ac.signal));
     }
 
-    let input = job.source.path;
+    let input = job.raw ?? job.source.path;
     if (job.source.url) {
       const got = await fetchLink(job, job.source.url, tmp);
       input = got.file;
@@ -463,16 +465,9 @@ async function run(job) {
     }
 
     fs.mkdirSync(dir, { recursive: true });
-    const m = modelOf(options.model);
     const child = start(job, nodeExe(), [workerPath()], { cwd: base(), stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.on('error', () => {}); // the worker stopped before reading; its exit says why
-    child.stdin.end(JSON.stringify({
-      engine: engineEntry(), ffmpeg: ffmpegExe(), input, tmp, listen: audioOf(dir, id),
-      threads: Math.min(8, Math.max(2, Math.floor(require('os').availableParallelism() / 2))),
-      language: options.language, lyrics: options.lyrics, speakers: options.speakers,
-      model: { kind: m.kind, ...Object.fromEntries(Object.entries(m.files).map(([k, f]) => [k, modelFile(options.model, f)])) },
-      ...Object.fromEntries(Object.entries(EXTRAS).map(([k, f]) => [k, extraFile(f)])),
-    }));
+    child.stdin.end(`${JSON.stringify({ ...workerConfig(options, tmp), input, listen: audioOf(dir, id), ...(job.raw ? { recording: true, microphone: job.source.microphone, computer: job.source.computer } : {}) })}\n`);
     let done = false;
     let error = '';
     let tail = '';
@@ -486,7 +481,7 @@ async function run(job) {
       }
       if (e.segment) {
         update(job, {}, e.segment);
-        if (Date.now() - savedAt > 15000) { // a long job survives a crash
+        if (!job.raw && Date.now() - savedAt > 15000) { // a long job survives a crash
           savedAt = Date.now();
           save({ partial: true });
         }
@@ -505,12 +500,23 @@ async function run(job) {
       if (!error) console.warn('Transcription stopped:', tail);
       throw new Error(error || 'The speech engine stopped unexpectedly. The computer may have run out of memory; close other apps and try again.');
     }
+    if (job.raw) {
+      // The title and names may have been changed meanwhile.
+      const now = readTranscript(dir, id);
+      if (!now) throw new Error('That transcript was deleted.');
+      job.title = now.title;
+      transcript.names = { ...transcript.names, ...now.names };
+      recorder.forget(id);
+    }
     save();
     update(job, { phase: 'done', pct: 100 });
   } catch (e) {
     const stopped = job.ac.signal.aborted;
-    // What was heard so far is worth keeping.
-    if (job.segments.length) save({ partial: true });
+    // What was heard so far is worth keeping. A recording has its live text, and unless it was stopped on
+    // purpose its sound, to try again the next time the app starts.
+    if (job.raw) {
+      if (!quitting && (stopped || fs.existsSync(audioOf(dir, id)))) recorder.forget(id);
+    } else if (job.segments.length) save({ partial: true });
     else fs.rmSync(audioOf(dir, id), { force: true });
     update(job, { phase: stopped ? 'stopped' : 'error', error: stopped ? undefined : String(e?.message ?? e), pct: undefined });
   } finally {
@@ -531,15 +537,51 @@ async function next() {
   }
 }
 
-/** The model asked for, if it's here or one Penumbra gets by itself; else Whisper. */
-const usable = (id) => (modelOf(id) && (MODELS[id]?.main || isInstalled(id, modelOf(id))) ? id : 'whisper');
+/** The model asked for, if it's here or one Penumbra gets by itself; else the usual one. */
+const usable = (id) => (modelOf(id) && (MODELS[id]?.main || isInstalled(id, modelOf(id))) ? id : 'parakeet-ultra');
 const cleanOptions = (o = {}, link) => ({
   model: usable(o.model),
   language: /^[a-z]{2,3}$/.test(o.language ?? '') && (modelOf(usable(o.model)).languages ?? [o.language]).includes(o.language) ? o.language : '',
   lyrics: !!o.lyrics,
   speakers: o.speakers === null || o.speakers === undefined ? null : Math.max(0, Math.min(20, Math.round(Number(o.speakers) || 0))),
   link: !!link,
+  // Names and words to listen for, one per line; the engine gives : and # a meaning of their own.
+  terms: (Array.isArray(o.terms) ? o.terms : []).map((t) => String(t).replace(/[\s:#@]+/g, ' ').trim().slice(0, 60)).filter(Boolean).slice(0, 100),
 });
+
+/** What the worker needs to know about the engine, the model, and the options. */
+function workerConfig(options, tmp) {
+  const m = modelOf(options.model);
+  return {
+    engine: engineEntry(), ffmpeg: ffmpegExe(), tmp,
+    threads: Math.min(8, Math.max(2, Math.floor(require('os').availableParallelism() / 2))),
+    language: options.language, lyrics: options.lyrics, speakers: options.speakers, terms: options.terms,
+    model: { kind: m.kind, ...Object.fromEntries(Object.entries(m.files).map(([k, f]) => [k, modelFile(options.model, f)])) },
+    ...Object.fromEntries(Object.entries(EXTRAS).map(([k, f]) => [k, extraFile(f)])),
+  };
+}
+
+// ---- meetings -------------------------------------------------------------------------------------------
+
+/** What a recording needs before it can start: the live text has to be ready the moment it does. */
+const recordingOptions = (o) => ({ ...cleanOptions(o, false), lyrics: false });
+function missingForRecording(o) {
+  const all = [...missingFor({ ...o, speakers: null }), ...(o.speakers !== null ? missingFor(o) : [])];
+  return all.filter((f, i) => all.findIndex((x) => x.label === f.label && x.size === f.size) === i);
+}
+
+/** A stopped recording: saved right away with the live text, then heard again as a job. */
+function writeDown(p) {
+  if (fs.statSync(p.raw).size < 64000) return recorder.forget(p.id); // under a second
+  const both = p.microphone && p.computer;
+  const source = { kind: 'recording', microphone: p.microphone, computer: p.computer };
+  const names = both ? { 0: 'Me', ...(p.options.speakers === null ? { 1: 'Them' } : {}) } : {};
+  writeTranscript(p.dir, { id: p.id, title: p.title, createdAt: p.createdAt, source, model: p.options.model, language: '', lyrics: false, duration: fs.statSync(p.raw).size / 64000, segments: [...p.segments].sort((a, b) => a.start - b.start).map(({ speaker, ...s }) => (both ? { ...s, speaker } : s)), names, partial: true });
+  const job = { id: p.id, sender: p.sender, dir: p.dir, source, raw: p.raw, names, createdAt: p.createdAt, title: p.title, options: p.options, ac: new AbortController(), phase: 'waiting', segments: [] };
+  jobs.push(job);
+  update(job, {});
+  next();
+}
 
 async function add(sender, { file, url, options }) {
   if (!supported()) throw new Error("There's no speech engine for this computer yet.");
@@ -566,7 +608,11 @@ const size = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: tru
 function registerTranscribe() {
   // Leftovers of a job cut short by quitting.
   fs.rmSync(path.join(base(), 'tmp'), { recursive: true, force: true });
-  app.on('before-quit', () => [...jobs, ...downloads.values()].forEach((j) => j.ac.abort()));
+  app.on('before-quit', () => {
+    quitting = true;
+    recorder.leave();
+    [...jobs, ...downloads.values()].forEach((j) => j.ac.abort());
+  });
   const handle = (channel, fn) =>
     ipcMain.handle(channel, (e, ...args) => {
       if (e.senderFrame !== e.sender.mainFrame) throw new Error('Not allowed');
@@ -574,9 +620,11 @@ function registerTranscribe() {
     });
   handle('transcribe:state', (e) => {
     serveAudio(e.sender);
+    const dir = dirFor(e.sender);
+    if (supported()) for (const p of recorder.unfinished(dir)) if (!jobs.some((j) => j.id === p.id)) writeDown({ ...p, options: { ...recordingOptions(p.options) }, sender: e.sender });
     return {
       supported: supported(),
-      models: Object.entries(allModels()).map(([id, m]) => ({ id, label: m.label, note: m.note, languages: m.languages, repo: m.repo, main: !!m.main, suggested: Object.hasOwn(MODELS, id), size: sizeOf(m), installed: isInstalled(id, m) })),
+      models: Object.entries(allModels()).map(([id, m]) => ({ id, label: m.label, note: m.note, languages: m.languages, repo: m.repo, main: !!m.main, suggested: Object.hasOwn(MODELS, id), terms: !!m.files.bpe, size: sizeOf(m), installed: isInstalled(id, m) })),
       helpers: Object.entries(HELPERS).map(([id, h]) => ({ id, label: h.label, note: h.note, size: helperSize(id), installed: helperInstalled(id), version: id === 'link' ? readJson(ytdlpMeta(), {}).version : undefined })),
       engine: fs.existsSync(engineNative()) ? ENGINE : null,
       downloads: [...downloads.values()].map((d) => d.state),
@@ -586,6 +634,18 @@ function registerTranscribe() {
   });
   /** Bytes a job with these options would download first. */
   handle('transcribe:needs', (_e, options, link) => (supported() ? missingFor(cleanOptions(options, link)).reduce((n, f) => n + f.size, 0) : 0));
+  recorder.registerRecorder(handle);
+  handle('transcribe:recordNeeds', (_e, options) => (supported() ? missingForRecording(recordingOptions(options)).reduce((n, f) => n + f.size, 0) : 0));
+  handle('transcribe:recordArm', (e) => recorder.arm(e.sender));
+  handle('transcribe:recordStart', (e, req) => {
+    const options = recordingOptions(req?.options);
+    if (!supported()) throw new Error("There's no speech engine for this computer yet.");
+    if (missingForRecording(options).length) throw new Error('The speech model isn’t downloaded yet.');
+    const tmp = path.join(base(), 'tmp', 'live');
+    fs.mkdirSync(tmp, { recursive: true });
+    return recorder.start(e.sender, { dir: dirFor(e.sender), options, workerConfig: workerConfig(options, tmp), node: nodeExe(), worker: workerPath(), onStopped: writeDown }, { computer: !!req.computer, microphone: !!req.microphone, title: String(req.title || 'Meeting').slice(0, 200) });
+  });
+  handle('transcribe:recordStop', (e) => (recorder.isIn(e.sender) ? recorder.stop() : null));
   handle('transcribe:add', (e, req) => add(e.sender, req ?? {}));
   handle('transcribe:stop', (e, id) => {
     const j = jobs.find((x) => x.id === id && x.sender === e.sender);
@@ -622,6 +682,8 @@ function registerTranscribe() {
   handle('transcribe:remove', async (e, id) => {
     const dir = dirFor(e.sender);
     if (!okId(id)) throw new Error('Not a transcript');
+    jobs.find((j) => j.id === id)?.ac.abort();
+    recorder.forget(id);
     for (const p of [jsonOf(dir, id), audioOf(dir, id)]) if (fs.existsSync(p)) await shell.trashItem(p);
   });
   handle('transcribe:inspect', async (_e, repo) => {
@@ -644,4 +706,4 @@ function registerTranscribe() {
   });
 }
 
-module.exports = { registerTranscribe };
+module.exports = { registerTranscribe, allowComputerSound: recorder.allowComputerSound };

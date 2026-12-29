@@ -262,6 +262,11 @@ function agreed(results) {
 }
 
 function recognizer(so, cfg) {
+  let terms = null;
+  if (cfg.terms?.length && cfg.model.bpe) {
+    terms = path.join(cfg.tmp, 'terms.txt');
+    fs.writeFileSync(terms, `${cfg.terms.join('\n')}\n`);
+  }
   const base = (language) => ({
     featConfig: { sampleRate: SR, featureDim: 80 },
     modelConfig: {
@@ -272,7 +277,10 @@ function recognizer(so, cfg) {
       numThreads: cfg.threads,
       provider: 'cpu',
       debug: 0,
+      ...(terms ? { modelingUnit: 'bpe', bpeVocab: cfg.model.bpe } : {}),
     },
+    // Names and words to listen for. They need the wider search; without any, the plain one is as good.
+    ...(terms ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4, hotwordsFile: terms, hotwordsScore: 4 } : {}),
   });
   let language = cfg.language || '';
   const rec = new so.OfflineRecognizer(base(language));
@@ -282,13 +290,157 @@ function recognizer(so, cfg) {
       language = lang;
     }
     const s = rec.createStream();
+    // The engine stops Whisper at 6 tokens a second, which cuts fast talkers short.
+    if (cfg.model.kind === 'whisper') s.setOption('max_tokens_per_second', '12');
     s.acceptWaveform({ samples, sampleRate: SR });
     rec.decode(s);
     return rec.getResult(s);
   };
 }
 
+// ---- meetings: two channels, the microphone and the computer's sound ----------------------------------
+
+const [ME, THEM] = [0, 1];
+
+/** True when the microphone only picked up what the speakers were playing: the same words at the same time. */
+const echoes = (s, them) => {
+  const near = them.filter((t) => t.start < s.end + 1.5 && t.end > s.start - 1.5);
+  if (!near.length) return false;
+  const bare = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  // Too short to compare: only an echo if a line that started at the same moment begins just like it.
+  if (bare(s.text).length < 12 && near.some((t) => Math.abs(t.start - s.start) < 0.6 && bare(t.text).startsWith(bare(s.text)))) return true;
+  if (s.text.length < 6) return false;
+  // Compared with each line and with all of them, since the two channels rarely split in the same places.
+  return near.some((t) => alike(t.text, s.text) > 0.7) || alike(near.map((t) => t.text).join(' '), s.text) > 0.7;
+};
+
+/** Writes the words down as they're said. Sound comes in on stdin: 16-bit samples, the two channels interleaved. */
+function live(cfg) {
+  const so = require(cfg.engine);
+  const hear = recognizer(so, cfg);
+  const make = (speaker) => ({
+    speaker,
+    vad: new so.Vad({ sileroVad: { model: cfg.vad, threshold: 0.4, minSpeechDuration: 0.25, minSilenceDuration: 0.6, windowSize: 512, maxSpeechDuration: 15 }, sampleRate: SR, numThreads: 1, provider: 'cpu', debug: 0 }, 60),
+    recent: new Float32Array(0), // the last seconds, for the words being said right now
+    said: 0, // samples so far
+    since: -1,
+    shown: 0,
+    now: '',
+  });
+  const channels = [make(ME), make(THEM)];
+  const them = [];
+  let rest = Buffer.alloc(0);
+
+  const finish = (c) => {
+    while (!c.vad.isEmpty()) {
+      const v = c.vad.front(false);
+      c.vad.pop();
+      const r = hear(v.samples);
+      const at = v.start / SR;
+      for (const s of sentences(r, v.samples.length / SR)) {
+        const text = tidy(s.text);
+        if (!text) continue;
+        const seg = { start: +(at + s.from).toFixed(2), end: +(at + Math.max(s.to, s.from + 0.2)).toFixed(2), text, speaker: c.speaker, ...(r.lang ? { lang: r.lang } : {}) };
+        if (c.speaker === THEM) them.push(seg);
+        else if (echoes(seg, them.slice(-20))) continue;
+        say({ segment: seg });
+      }
+      c.since = -1;
+      c.now = '';
+      say({ partial: { speaker: c.speaker, text: '' } });
+    }
+  };
+  const take = (c, x) => {
+    c.vad.acceptWaveform(x);
+    c.said += x.length;
+    const all = new Float32Array(Math.min(SR * 16, c.recent.length + x.length));
+    const keep = all.length - x.length;
+    if (keep > 0) all.set(c.recent.subarray(c.recent.length - keep));
+    all.set(x, keep);
+    c.recent = all;
+    if (c.vad.isDetected()) {
+      if (c.since < 0) { c.since = c.said - x.length - SR * 0.4; c.shown = c.said; }
+    } else if (c.vad.isEmpty()) c.since = -1;
+  };
+
+  const step = 512 * 4;
+  const feed = (d) => {
+    rest = rest.length ? Buffer.concat([rest, d]) : d;
+    let at = 0;
+    for (; at + step <= rest.length; at += step) {
+      const x = [new Float32Array(512), new Float32Array(512)];
+      for (let i = 0; i < 512; i++) for (const k of [ME, THEM]) x[k][i] = rest.readInt16LE(at + i * 4 + k * 2) / 32768;
+      // The computer's channel first, so its echo in the microphone is recognized.
+      for (const k of [THEM, ME]) { take(channels[k], x[k]); finish(channels[k]); }
+    }
+    rest = rest.subarray(at);
+    // What's being said right now, about once a second, when the model is quick enough for it.
+    if (cfg.model.kind === 'whisper') return;
+    for (const c of [channels[THEM], channels[ME]]) {
+      if (c.since < 0 || c.said - c.shown < SR) continue;
+      c.shown = c.said;
+      const text = tidy(hear(c.recent.slice(Math.max(0, c.recent.length - (c.said - c.since)))).text);
+      if (c.speaker === THEM) c.now = text;
+      // The others' words coming back through the microphone aren't yours.
+      else if (alike(channels[THEM].now, text) > 0.6 || echoes({ start: c.since / SR, end: c.said / SR, text }, them.slice(-20))) continue;
+      if (text) say({ partial: { speaker: c.speaker, text } });
+    }
+  };
+  return { feed, end: () => { for (const c of [channels[THEM], channels[ME]]) { c.vad.flush(); finish(c); } say({ done: true }); } };
+}
+
+/** A finished recording, heard again: longer stretches than live, everyone told apart, echoes taken out. */
+async function meeting(cfg) {
+  const so = require(cfg.engine);
+  say({ phase: 'preparing' });
+  const raw = ['-f', 's16le', '-ar', String(SR), '-ac', '2', '-i', cfg.input];
+  const one = (k) => path.join(cfg.tmp, `channel${k}.raw`);
+  const used = [cfg.microphone && ME, cfg.computer && THEM].filter((k) => k !== false);
+  await ffmpeg(cfg.ffmpeg, [...raw,
+    ...used.flatMap((k) => ['-af', `pan=mono|c0=c${k}`, '-f', 's16le', one(k)]),
+    '-af', used.length === 2 ? 'pan=mono|c0=0.8*c0+0.8*c1' : `pan=mono|c0=c${used[0]}`, '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', cfg.listen]);
+  const sound = new Map(used.map((k) => [k, readAll(one(k))]));
+  const total = sound.get(used[0]).length;
+  say({ info: { duration: total / SR } });
+
+  // With both channels, the microphone is you and only the others need telling apart. With one, everyone does.
+  const parts = [];
+  if (cfg.speakers !== null) say({ phase: 'speakers' });
+  for (const k of used) {
+    const x = sound.get(k);
+    const alone = used.length === 1;
+    if (cfg.speakers !== null && (alone || k === THEM)) for (const t of turns(so, cfg, x)) parts.push({ ...t, k, speaker: alone ? t.speaker : t.speaker + 1 });
+    else for (const range of speechParts(so, cfg, x, { threshold: 0.4 })) parts.push({ range, k, speaker: alone ? undefined : k });
+  }
+  say({ phase: 'transcribing', pct: 0 });
+  const hear = recognizer(so, cfg);
+  const lines = [];
+  parts.sort((p, q) => q.k - p.k || p.range[0] - q.range[0]); // the computer's channel first, for the echoes
+  let heard = 0;
+  const all = parts.reduce((n, p) => n + p.range[1] - p.range[0], 0) || 1;
+  for (const { range: [a, b], k, speaker } of parts) {
+    const x = sound.get(k);
+    const from = Math.max(0, a - SR * 0.2);
+    const samples = x.slice(from, Math.min(x.length, b + SR * 0.2));
+    const r = hear(samples);
+    for (const s of sentences(r, samples.length / SR)) {
+      const text = tidy(s.text);
+      if (!text) continue;
+      const start = Math.max(a / SR, from / SR + s.from);
+      const line = { start: +start.toFixed(2), end: +Math.max(start + 0.2, Math.min(b / SR, from / SR + s.to)).toFixed(2), text, k, ...(speaker !== undefined ? { speaker } : {}), ...(r.lang ? { lang: r.lang } : {}) };
+      if (k === ME && echoes(line, lines.filter((l) => l.k === THEM))) continue;
+      lines.push(line);
+    }
+    heard += b - a;
+    say({ phase: 'transcribing', pct: (heard / all) * 100 });
+  }
+  lines.sort((p, q) => p.start - q.start);
+  for (const { k: _, ...segment } of lines) say({ segment });
+  say({ done: true, count: lines.length });
+}
+
 async function main(cfg) {
+  if (cfg.recording) return meeting(cfg);
   const so = require(cfg.engine);
   const wav = path.join(cfg.tmp, 'speech.raw');
   const stereo = path.join(cfg.tmp, 'music.raw');
@@ -367,11 +519,33 @@ async function main(cfg) {
   say({ done: true, count });
 }
 
-let input = '';
-process.stdin.on('data', (d) => { input += d; });
+// The settings are the first line. For a live recording, the sound follows it.
+const fail = (e) => {
+  say({ error: String(e?.message ?? e) });
+  process.exit(1);
+};
+let head = Buffer.alloc(0);
+let session = null;
+process.stdin.on('data', (d) => {
+  try {
+    if (session) return session.feed(d);
+    head = Buffer.concat([head, d]);
+    const at = head.indexOf(10);
+    if (at < 0) return;
+    const cfg = JSON.parse(head.toString('utf8', 0, at));
+    if (cfg.live) {
+      session = live(cfg);
+      session.feed(head.subarray(at + 1));
+    } else main(cfg).then(() => process.exit(0), fail);
+  } catch (e) {
+    fail(e);
+  }
+});
 process.stdin.on('end', () => {
-  main(JSON.parse(input)).then(() => process.exit(0), (e) => {
-    say({ error: String(e?.message ?? e) });
-    process.exit(1);
-  });
+  try {
+    session?.end();
+    if (session) process.exit(0);
+  } catch (e) {
+    fail(e);
+  }
 });

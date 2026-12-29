@@ -18,7 +18,8 @@ const whisper = (name, encoder, decoder) => ({
     tokens: hf(`sherpa-onnx-whisper-${name}`, `${name}-tokens.txt`, 816730),
   },
 });
-const parakeet = (repo, [encoder, decoder, joiner, tokens]) => ({
+const EUROPEAN = ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'es', 'sv', 'uk'];
+const parakeet = (repo, [encoder, decoder, joiner, tokens], bpe) => ({
   kind: 'parakeet',
   repo: `${HF_USER}/${repo}`,
   files: {
@@ -26,16 +27,23 @@ const parakeet = (repo, [encoder, decoder, joiner, tokens]) => ({
     decoder: hf(repo, 'decoder.int8.onnx', decoder),
     joiner: hf(repo, 'joiner.int8.onnx', joiner),
     tokens: hf(repo, 'tokens.txt', tokens),
+    ...(bpe ? { bpe: hf(repo, 'bpe.vocab', bpe) } : {}), // how words split into tokens, for the names to listen for
   },
 });
 
 /** `main`: offered in the Transcribe tab before it's downloaded. The others are suggested in Find models. */
 const MODELS = {
-  whisper: { label: 'Whisper Turbo', main: true, note: '99 languages. The best choice for music, noise, and most languages.', ...whisper('turbo', 674716297, 361080764) },
+  'parakeet-ultra': {
+    label: 'Parakeet Ultra', main: true,
+    note: '25 European languages. The most accurate for meetings, calls, and noise, and about ten times faster than Whisper.',
+    languages: EUROPEAN,
+    ...parakeet('sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8', [653312951, 11845274, 6355277, 93939], 117408),
+  },
+  whisper: { label: 'Whisper Turbo', main: true, note: '99 languages. The choice for the ones Parakeet doesn’t know.', ...whisper('turbo', 674716297, 361080764) },
   parakeet: {
-    label: 'Parakeet V3', main: true,
-    note: '25 European languages. About ten times faster, with exact times for every sentence.',
-    languages: ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'es', 'sv', 'uk'],
+    label: 'Parakeet V3',
+    note: '25 European languages, as fast as Ultra. NVIDIA’s original, which Ultra improves on.',
+    languages: EUROPEAN,
     ...parakeet('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', [653312901, 11845274, 6355277, 93939]),
   },
   'whisper-large-v3': { label: 'Whisper Large V3', note: '99 languages. The full-size Whisper: slower, and it can do better in less common languages.', ...whisper('large-v3', 766671985, 1008265203) },
@@ -110,6 +118,7 @@ async function inspect(repo) {
     if (!files.decoder || !files.tokens || sizes.get(name) < 3e6) continue;
     if (Object.values(files).some((f) => f?.endsWith('.onnx') && (sizes.has(f.replace(/\.onnx$/, '.weights')) || sizes.has(`${f}.data`)))) continue;
     if (!files.joiner) delete files.joiner;
+    else if (sizes.has('bpe.vocab')) files.bpe = 'bpe.vocab';
     found.push({ prefix: m[1], int8: !!q, files });
   }
   if (!found.length) return no('There are no model files here that Penumbra can run.');

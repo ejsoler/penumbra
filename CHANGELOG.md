@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-30)
 
 ### Added
 - **Transcribe tab.** Turns audio and video files, or a link (YouTube and most video and podcast sites), into text, on your computer. Whisper Turbo handles 99 languages and Parakeet Ultra is about ten times faster for 25 European ones; the language is detected, and a recording can mix several. **Song lyrics, or a noisy recording** takes the music and noise out first and transcribes the voices that are left. Each sung line is heard three ways (the voice alone, with some of the original, and the original), and the version they agree on is kept. **Speakers** tells who speaks when, counting them or using the number you give. Files wait in a queue, the text shows up as it's written, and stopping keeps what's done. Transcripts open to read while you listen: click a line to hear it, double-click to fix its words or its speaker, and name the speakers. Export as text, Markdown, `.srt`, `.vtt`, or `.lrc`, or **Summarize**, translate, or ask about one in a chat, which gets a context length that fits the whole transcript. The speech engine, its tools, and the model you pick download the first time (about 0.8 GB with Parakeet Ultra), at fixed versions checked against hashes kept in the app (yt-dlp is always the newest, checked against its published hash). Transcripts aren't part of backups yet.
@@ -9,8 +9,7 @@
 - **Speech models.** Transcribe has the same three tabs as Images: **Transcribe**, **My models**, and **Find models**. Find models suggests Whisper Turbo, Large V3, and Small, and Parakeet Ultra, V3, and V2, and searches Hugging Face for other Whisper and NeMo models converted for sherpa-onnx, such as ones tuned for one language. Opening one reads what kind of model it is, its languages, and its sizes, and says so if Penumbra can't run it. Downloads show their progress, can be cancelled, and pick up where they were after a dropped connection. My models lists the ones on this computer, and the extras for songs, speakers, and links, to download ahead of time, update, or delete.
 - **Agents can ask other agents.** Turn on the new **Other agents** tool on an agent (or in a chat's tools) and it can hand part of the work to your other agents: all of them, or only the ones you choose. Each helper works with its own model, persona, skills, and tools, and can ask others in turn, up to three levels and ten questions per reply, never one that is already waiting for an answer. The chat shows each question live: the task, the helper's own steps, and its answer. Approvals say which agent is asking, and a question from a local model to an agent with a cloud model asks you first. It also works inside the orchestrator's and the Scheduler's runs.
 - **Copy agents and skills to another profile.** **Copy to profile…** on an agent, a skill, or the Agents page. Choosing an agent also chooses the skills and agents it was given, and the copies are pointed at each other. Identical ones already there are skipped; for others with the same name, keep both or replace. A locked profile asks for its password. Backing up a chat now also includes the agents its agent may ask.
-- The tutorial and the guided demo cover both.
-- The tutorial has three steps for the Transcribe tab, and the guided demo a Transcripts section with a ready-made one.
+- The tutorial and the guided demo cover all of this, with a ready-made transcript in the demo.
 
 ### Changed
 - Penumbra now describes itself as a local AI toolkit, since it does more than chat with Ollama models.

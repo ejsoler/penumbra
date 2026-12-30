@@ -211,7 +211,7 @@ function startServer(config, sender) {
         protocolVersion: SUPPORTED.includes(wanted) ? wanted : SUPPORTED[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'Penumbra', version: app.getVersion() },
-        instructions: 'Penumbra is a desktop app for local models (Ollama). The tools here use the models, chats, and projects on the user’s computer. The user decides which tools exist and can be asked before each use.',
+        instructions: 'Penumbra is a local AI toolkit for the desktop: chat, agents, code, images, and transcription. Its chat and agent models run on Ollama. The tools here use the models, chats, and projects on the user’s computer. The user decides which tools exist and can be asked before each use.',
       }), { 'Mcp-Session-Id': sid });
     }
     if (sid && !sessions.has(sid)) return send(404, rpcError(null, -32001, 'Session not found: start again with initialize'));

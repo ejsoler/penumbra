@@ -12,6 +12,9 @@
 - The tutorial and the guided demo cover both.
 - The tutorial has three steps for the Transcribe tab, and the guided demo a Transcripts section with a ready-made one.
 
+### Changed
+- Penumbra now describes itself as a local AI toolkit, since it does more than chat with Ollama models.
+
 ### Fixed
 - **Skills when you write in another language.** A skill described in English was turned down when the request was in Spanish or another language, because the two share no words. Now they load, and skills you pick for an agent ("Only these") no longer need to match word for word.
 - Stopping a reply while a tool was running left that step spinning.

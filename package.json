@@ -1,7 +1,7 @@
 {
   "name": "penumbra",
   "version": "0.9.0",
-  "description": "A desktop app for Ollama, inspired by LM Studio",
+  "description": "A local AI toolkit for your desktop: chat, agents, code, images, and transcription",
   "author": {
     "name": "Emmanuel J. Soler Mendez",
     "email": "24614965+ejsoler@users.noreply.github.com"
@@ -144,7 +144,7 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "Development",
-      "synopsis": "A desktop app for Ollama",
+      "synopsis": "A local AI toolkit for your desktop",
       "maintainer": "Emmanuel J. Soler Mendez <24614965+ejsoler@users.noreply.github.com>",
       "target": [
         {

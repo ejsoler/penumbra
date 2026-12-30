@@ -51,7 +51,7 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { title: 'Welcome to Penumbra', body: 'A tour of every tab: chat with local models, interactive answers, projects, agents, connections to other apps, the orchestrator, scheduled tasks, images, backups, and your options. Everything runs on this computer with Ollama.' },
+  { title: 'Welcome to Penumbra', body: 'Penumbra is a local AI toolkit for your desktop. This is a tour of every tab: chat with local models, interactive answers, projects, agents, connections to other apps, the orchestrator, scheduled tasks, code, images, transcription, backups, and your options. The chat and agent models run on Ollama; images and transcription use their own engines.' },
   { title: 'The tab bar', body: 'Every tab is an icon on the left. The arrow at the top expands the bar to show their names, and collapses it again. Penumbra remembers your choice.', target: '.rail-toggle' },
 
   // Home

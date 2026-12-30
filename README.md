@@ -5,7 +5,7 @@
 <h1 align="center">Penumbra</h1>
 
 <p align="center">
-  A desktop app for <a href="https://ollama.com">Ollama</a>. Chat with local models, manage them, and download new ones from the Ollama library or Hugging Face, with a layout inspired by LM Studio.
+  A local AI toolkit for your desktop. Chat with models, build agents that work together, write code, make images, and transcribe audio and meetings, with models that run on your own computer. The chat and agent models run on <a href="https://ollama.com">Ollama</a>; images and transcription use their own engines.
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@ Get the installer for your computer from the [latest release](https://github.com
 | Windows | `Penumbra-Setup-<version>.exe` (picks x64 or ARM64 automatically) |
 | Linux | `Penumbra-<version>-linux-x86_64.AppImage`, or the `.deb` for Debian/Ubuntu (ARM64 builds included) |
 
-You need [Ollama](https://ollama.com/download) installed and running (`ollama serve`).
+Chat, agents, and code need [Ollama](https://ollama.com/download) installed and running (`ollama serve`). Penumbra downloads the engines for images and transcription when you set them up.
 
 The builds aren't code-signed yet, so your OS will warn you the first time:
 
@@ -265,5 +265,7 @@ If Penumbra is useful to you, you can support its development on Ko-fi:
 [MIT](LICENSE)
 
 Interactive answers bundle [Chart.js](https://www.chartjs.org) (MIT), [D3](https://d3js.org) (ISC), and [Three.js](https://threejs.org) (MIT).
+
+The layout is inspired by [LM Studio](https://lmstudio.ai).
 
 *Penumbra is an independent project. It is not affiliated with or endorsed by Ollama or LM Studio.*

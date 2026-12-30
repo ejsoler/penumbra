@@ -96,7 +96,7 @@ export function planningPrompt({ agents, models, folder, toolsSupported }: {
     .filter((m) => !m.capabilities.includes('embedding'))
     .map((m) => `- ${m.name}${m.size ? ` (${m.size})` : ''}: ${m.capabilities.filter((c) => c !== 'completion').join(', ') || 'text only'}${m.loaded ? ', already loaded' : ''}${m.remote ? ', cloud (sends data off this computer; do not use unless the user asks)' : ''}`)
     .join('\n');
-  return `You are the orchestrator in Penumbra, a desktop app for local AI models. Your job now is to PLAN, not to do the work: break the user's request into a few tasks and assign each task to an agent. After the user approves the plan, each agent does its task and you will write the final answer from their results.
+  return `You are the orchestrator in Penumbra, a local AI toolkit for the desktop. Your job now is to PLAN, not to do the work: break the user's request into a few tasks and assign each task to an agent. After the user approves the plan, each agent does its task and you will write the final answer from their results.
 
 ## Existing agents
 ${agentLines}

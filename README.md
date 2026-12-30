@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  Penumbra works as an Ollama GUI, similar to <a href="https://lmstudio.ai">LM Studio</a>, but it has evolved into so much more.
+</p>
+
+<p align="center">
   <a href="https://ko-fi.com/O8O227N74P"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" /></a>
 </p>
 
@@ -265,7 +269,5 @@ If Penumbra is useful to you, you can support its development on Ko-fi:
 [MIT](LICENSE)
 
 Interactive answers bundle [Chart.js](https://www.chartjs.org) (MIT), [D3](https://d3js.org) (ISC), and [Three.js](https://threejs.org) (MIT).
-
-The layout is inspired by [LM Studio](https://lmstudio.ai).
 
 *Penumbra is an independent project. It is not affiliated with or endorsed by Ollama or LM Studio.*
